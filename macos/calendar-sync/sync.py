@@ -26,9 +26,9 @@ def convert(events,today=None):
         while day<=min(final,upper):
             identity=hashlib.sha256((signature+'|'+str(ordinal)+'|'+day.isoformat()).encode()).hexdigest()[:32]
             clock='' if all_day else (start.astimezone(TZ).strftime('%H:%M') if day==first else '00:00')
-            duration='全天' if all_day else start.astimezone(TZ).strftime('%m-%d %H:%M')+'–'+end.astimezone(TZ).strftime('%m-%d %H:%M')
-            note=' · '.join(str(v) for v in ['苹果日历',event.get('cal',''),duration,event.get('location',''),'请在苹果日历修改'] if v)
-            result.append(dict(id='apple-'+identity,date=day.isoformat(),time=clock,title=(str(event.get('title') or '(无标题)').strip() or '(无标题)')[:100],note=note[:200]))
+            duration='All day' if all_day else start.astimezone(TZ).strftime('%m-%d %H:%M')+'–'+end.astimezone(TZ).strftime('%m-%d %H:%M')
+            note=' · '.join(str(v) for v in ['Apple Calendar',event.get('cal',''),duration,event.get('location',''),'Edit in Apple Calendar'] if v)
+            result.append(dict(id='apple-'+identity,date=day.isoformat(),time=clock,title=(str(event.get('title') or '(Untitled)').strip() or '(Untitled)')[:100],note=note[:200]))
             day+=timedelta(days=1)
     if len(result)>5000: raise ValueError('Too many calendar occurrences')
     return sorted(result,key=lambda e:(e['date'],e['time'],e['id']))

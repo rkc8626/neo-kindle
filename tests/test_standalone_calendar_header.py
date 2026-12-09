@@ -67,9 +67,10 @@ class CalendarHeaderTests(unittest.TestCase):
             root=Path(temp); (root/'data').mkdir()
             atomic_json(root/'data/agenda.json',dict(token='calendar',revision=0,events=[],todos=[]))
             a=app.Application(root)
-            for point in ((100,65),(100,115),(303,40),(303,90)):
+            for point in ((50,25),(100,65),(210,75)):
                 self.assertEqual(a.tap_action(*point),'calendar_today')
-            self.assertEqual(a.tap_action(480,85),'pomodoro')
+            self.assertEqual(a.tap_action(280,45),'world_clock')
+            self.assertEqual(a.tap_action(480,45),'pomodoro')
             a.handle_action('calendar_today')
             self.assertEqual(a.mode,'calendar')
 

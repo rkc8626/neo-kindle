@@ -24,6 +24,7 @@ def disk_lock(path):
 
 DEFAULT_SETTINGS={
     'dashboard_layout':'classic',
+    'temperature_unit':'C',
     'time_format':'24',
     'news_wallstreetcn':True,
     'news_eastmoney':True,
@@ -40,6 +41,7 @@ DEFAULT_SETTINGS={
 BOOLEAN_SETTINGS={'news_wallstreetcn','news_eastmoney','standby_wifi'}
 CHOICE_SETTINGS={
     'dashboard_layout':('classic','today'),
+    'temperature_unit':('C','F'),
     'time_format':('12','24'),
     'idle_minutes':(0,5,15,30,60),
     'weather_interval':(15,30,60),
@@ -61,8 +63,8 @@ def setting_value(key,value):
         choices=CHOICE_SETTINGS[key]
         for choice in choices:
             if value==choice or str(value)==str(choice): return choice
-    else: raise ValueError('未知设置项。')
-    raise ValueError('设置值无效。')
+    else: raise ValueError('Unknown setting.')
+    raise ValueError('Invalid setting value.')
 
 class Conflict(ValueError):
     pass
@@ -73,8 +75,8 @@ def event_fields(data):
     if clock: clock=datetime.strptime(clock,'%H:%M').strftime('%H:%M')
     title=str(data.get('title','')).strip()
     note=str(data.get('note','')).strip()
-    if not title: raise ValueError('请填写日程内容。')
-    if len(title)>100 or len(note)>200: raise ValueError('内容最多 100 字，备注最多 200 字。')
+    if not title: raise ValueError('Enter an event title.')
+    if len(title)>100 or len(note)>200: raise ValueError('Title limit: 100 characters; note limit: 200.')
     return dict(date=date,time=clock,title=title,note=note)
 
 def atomic_json(path, value):
@@ -94,12 +96,12 @@ class Store:
     def read(self):
         with self.lock:
             result=json.loads(self.path.read_text(encoding='utf-8'))
-            if not isinstance(result.get('events'),list): raise ValueError('日程文件格式不正确。')
+            if not isinstance(result.get('events'),list): raise ValueError('Invalid event data.')
             result.setdefault('revision',0)
             result.setdefault('todos',[])
-            if not isinstance(result['todos'],list): raise ValueError('待办文件格式不正确。')
+            if not isinstance(result['todos'],list): raise ValueError('Invalid task data.')
             settings=result.setdefault('settings',{})
-            if not isinstance(settings,dict): raise ValueError('设置文件格式不正确。')
+            if not isinstance(settings,dict): raise ValueError('Invalid settings data.')
             for key,default in DEFAULT_SETTINGS.items():
                 settings[key]=setting_value(key,settings.get(key,default))
             return result
@@ -109,24 +111,24 @@ class Store:
         import math,re
         source='apple-mac'
         if not isinstance(events,list) or len(events)>5000:
-            raise ValueError('日历数据数量无效。')
+            raise ValueError('Invalid calendar event count.')
         if not isinstance(source_at,(int,float)) or not math.isfinite(source_at) or source_at<=0:
-            raise ValueError('日历时间戳无效。')
+            raise ValueError('Invalid calendar timestamp.')
         clean=[]; seen=set()
         for item in events:
-            if not isinstance(item,dict): raise ValueError('日历条目无效。')
+            if not isinstance(item,dict): raise ValueError('Invalid calendar entry.')
             identity=item.get('id','')
             if not isinstance(identity,str) or not re.fullmatch(r'apple-[a-f0-9]{32}',identity) or identity in seen:
-                raise ValueError('日历标识无效或重复。')
+                raise ValueError('Invalid or duplicate calendar ID.')
             seen.add(identity)
             entry=event_fields(item); entry.update(id=identity,source=source)
             clean.append(entry)
         clean.sort(key=lambda e:(e['date'],e['time'],e['id']))
         with self.lock,disk_lock(self.path.with_suffix('.lock')):
             value=self.read()
-            if int(revision)!=value['revision']: raise Conflict('内容已更新，请重试同步。')
+            if int(revision)!=value['revision']: raise Conflict('Content changed. Retry sync.')
             previous=value.get('calendar_sync',{})
-            if source_at<previous.get('source_at',0): raise Conflict('忽略较旧的日历快照。')
+            if source_at<previous.get('source_at',0): raise Conflict('Ignoring an older calendar snapshot.')
             local=[e for e in value['events'] if e.get('source')!=source]
             before=sorted((e for e in value['events'] if e.get('source')==source),key=lambda e:(e['date'],e['time'],e['id']))
             if clean==before and source_at==previous.get('source_at'):
@@ -142,13 +144,13 @@ class Store:
         with self.lock, disk_lock(self.path.with_suffix('.lock')):
             value=self.read()
             if int(revision)!=value['revision']:
-                raise Conflict('内容已在另一入口更新，请重新打开页面后再修改。')
+                raise Conflict('Content changed elsewhere. Reopen the page before editing.')
             if action in ('save','delete'):
                 identity=str(data.get('id',''))
                 old=next((e for e in value['events'] if e['id']==identity),None)
-                if identity and old is None: raise Conflict('这条日程已被删除，请刷新列表。')
+                if identity and old is None: raise Conflict('This event was deleted. Refresh the list.')
                 if action=='delete':
-                    if not identity: raise ValueError('未指定日程。')
+                    if not identity: raise ValueError('No event selected.')
                     value['events']=[e for e in value['events'] if e['id']!=identity]
                 else:
                     entry=event_fields(data)
@@ -157,45 +159,45 @@ class Store:
             elif action in ('todo_save','todo_state','todo_delete'):
                 identity=str(data.get('id',''))
                 old=next((e for e in value['todos'] if e['id']==identity),None)
-                if identity and old is None: raise Conflict('这条待办已被删除，请刷新列表。')
+                if identity and old is None: raise Conflict('This task was deleted. Refresh the list.')
                 if action=='todo_save':
                     title=str(data.get('title','')).strip()
                     note=str(data.get('note','')).strip()
                     if not title or len(title)>100 or len(note)>200:
-                        raise ValueError('请填写待办内容，最多 100 字；备注最多 200 字。')
+                        raise ValueError('Enter a task, up to 100 characters; notes up to 200.')
                     entry=dict(old) if old else dict(id=secrets.token_hex(6),done=False,completed_at='')
                     entry.update(title=title,note=note)
                     if old: value['todos']=[entry if e['id']==identity else e for e in value['todos']]
                     else: value['todos'].append(entry)
-                elif not old: raise ValueError('未指定待办。')
+                elif not old: raise ValueError('No task selected.')
                 elif action=='todo_delete': value['todos']=[e for e in value['todos'] if e['id']!=identity]
                 else:
-                    if str(data.get('done','')) not in ('0','1'): raise ValueError('待办状态无效。')
+                    if str(data.get('done','')) not in ('0','1'): raise ValueError('Invalid task status.')
                     done=str(data['done'])=='1'
                     if old.get('done',False)==done: return copy.deepcopy(value)
                     old['done']=done
                     old['completed_at']=datetime.now(timezone(timedelta(hours=8))).isoformat() if done else ''
             elif action=='city':
                 city=str(data.get('city','')).strip()
-                if len(city)>80: raise ValueError('城市名称太长。')
+                if len(city)>80: raise ValueError('City name is too long.')
                 value['city']=city
             elif action=='settings':
                 updates=data.get('settings')
-                if not isinstance(updates,dict) or not updates: raise ValueError('请选择要修改的设置。')
+                if not isinstance(updates,dict) or not updates: raise ValueError('Select a setting to change.')
                 for key,item in updates.items():
-                    if key not in DEFAULT_SETTINGS: raise ValueError('未知设置项。')
+                    if key not in DEFAULT_SETTINGS: raise ValueError('Unknown setting.')
                     value['settings'][key]=setting_value(key,item)
                 if 'city' in data:
                     city=str(data['city']).strip()
-                    if len(city)>80: raise ValueError('城市名称太长。')
+                    if len(city)>80: raise ValueError('City name is too long.')
                     value['city']=city
             elif action=='setting':
                 key=str(data.get('key',''))
-                if key not in DEFAULT_SETTINGS: raise ValueError('未知设置项。')
+                if key not in DEFAULT_SETTINGS: raise ValueError('Unknown setting.')
                 updated=setting_value(key,data.get('value'))
                 if value['settings'][key]==updated: return copy.deepcopy(value)
                 value['settings'][key]=updated
-            else: raise ValueError('不支持的操作。')
+            else: raise ValueError('Unsupported action.')
             value['revision']+=1
             atomic_json(self.path.with_suffix('.backup.json'),self.read())
             atomic_json(self.path,value)
@@ -210,7 +212,7 @@ def initialize_data(path):
         if path.exists():
             value=Store(path).read()
             if not isinstance(value.get('token'),str) or len(value['token'])<32:
-                raise ValueError('已有配置的连接凭据无效，请从备份恢复；不会覆盖原数据。')
+                raise ValueError('Invalid saved credentials. Restore from backup; original data is unchanged.')
             return False
         atomic_json(path,dict(revision=0,token=secrets.token_hex(24),city='',events=[],todos=[]))
         return True

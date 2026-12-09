@@ -8,11 +8,11 @@ from PIL import Image,ImageOps
 from store import atomic_json
 
 CATALOG=(
-    ('finance','AI 金融资讯','AI 与金融快讯，历史保留 48 小时。','news'),
-    ('news','综合新闻','关注最新快讯，不限 AI 主题。','news'),
-    ('weibo','微博热搜','微博实时榜单；无法获取时显示上次内容和时间。','trend'),
-    ('usage','AI 用量与余额','DeepSeek 余额与 Codex 用量，在同一块查看。','chart'),
-    ('photo','我的图片','上传照片或信息卡，适配墨水屏。','image'),
+    ('finance','AI & finance','AI and finance headlines, kept for 48 hours.','news'),
+    ('news','News','Latest headlines across all topics.','news'),
+    ('weibo','Weibo trends','Weibo trends; shows cached results when offline.','trend'),
+    ('usage','AI usage & balance','DeepSeek balance and Codex usage together.','chart'),
+    ('photo','My photos','Upload photos or cards for the e-ink screen.','image'),
 )
 TITLES={row[0]:row[1] for row in CATALOG}
 MAX_UPLOAD=6*1024*1024
@@ -58,9 +58,9 @@ def topic_matches(topic,text):
 def news_summaries(raw,topic,current=None):
     current=current or time.time()
     if not isinstance(raw,dict) or raw.get('code')!=0 or not isinstance(raw.get('data'),dict):
-        raise ValueError('新闻来源暂不可用，请稍后重试。')
+        raise ValueError('News unavailable. Try again later.')
     rows=raw['data'].get('list')
-    if not isinstance(rows,list): raise ValueError('新闻来源暂不可用，请稍后重试。')
+    if not isinstance(rows,list): raise ValueError('News unavailable. Try again later.')
     result=[]; seen=set()
     for row in rows[:10]:
         if not isinstance(row,dict): continue
@@ -73,25 +73,25 @@ def news_summaries(raw,topic,current=None):
         if fingerprint in seen or url in seen: continue
         seen.update((fingerprint,url))
         result.append(dict(title=title,text=summary,url=url,published_at=published,
-                           source=plain_text(row.get('media_show') or row.get('media'),60) or '新浪新闻'))
+                           source=plain_text(row.get('media_show') or row.get('media'),60) or 'Sina News'))
         if len(result)==3: break
-    if not result: raise ValueError('暂未找到足够相关的公开新闻摘要，请稍后重试。')
+    if not result: raise ValueError('No related public summaries yet. Try again later.')
     return result
 
 
 def detail_body(item,detail=None,loading=False,error=''):
     title=plain_text(item.get('name'),150)
-    lines=[title,'','相关新闻摘要']
+    lines=[title,'','Related news summary']
     if detail and detail.get('articles'):
         for index,article in enumerate(detail['articles'],1):
             when=datetime.fromtimestamp(article['published_at'],DETAIL_TZ).strftime('%m-%d %H:%M')
-            lines+=['',str(index)+'. '+article['title'],'来源：'+article['source']+' · '+when,article['text']]
+            lines+=['',str(index)+'. '+article['title'],'Source: '+article['source']+' · '+when,article['text']]
         checked=datetime.fromtimestamp(detail['checked_at'],DETAIL_TZ).strftime('%m-%d %H:%M')
-        lines+=['','摘要保存于 '+checked,'来自公开新闻检索，非微博原文。']
-        if error: lines+=['更新暂不可用，显示已保存摘要。']
-        elif loading: lines+=['正在检查更新…']
-    elif loading: lines+=['','正在加载文字内容…','加载期间可以返回。']
-    else: lines+=['',error or '暂未找到相关报道。','点右上角刷新图标重试。']
+        lines+=['','Summary saved '+checked,'From public news search, not the original Weibo post.']
+        if error: lines+=['Update unavailable; showing saved summary.']
+        elif loading: lines+=['Checking for updates…']
+    elif loading: lines+=['','Loading text…','You can go back while this loads.']
+    else: lines+=['',error or 'No related reports yet.','Tap refresh at the top right to retry.']
     return '\n'.join(lines)
 
 def selected(config):
@@ -111,10 +111,10 @@ def money(value):
         result=Decimal(str(value))
         if not result.is_finite() or abs(result)>Decimal('1000000000'): raise ValueError()
         return format(result.quantize(Decimal('.01')),'f')
-    except (InvalidOperation,ValueError,TypeError): raise ValueError('余额数据格式不正确。') from None
+    except (InvalidOperation,ValueError,TypeError): raise ValueError('Invalid balance data.') from None
 
 def codex_windows(payload):
-    if not isinstance(payload,dict): raise ValueError('额度数据格式不正确。')
+    if not isinstance(payload,dict): raise ValueError('Invalid usage data.')
     buckets=payload.get('rateLimitsByLimitId')
     if not isinstance(buckets,dict) or not buckets:
         single=payload.get('rateLimits')
@@ -134,11 +134,11 @@ def codex_windows(payload):
                 if duration is not None and not 0<duration<=525600: duration=None
             except (ValueError,TypeError,OverflowError): continue
             label=str(bucket.get('limitName') or identity)[:40]
-            period=(str(duration//1440)+' 天' if duration and duration%1440==0 else
-                    str(duration//60)+' 小时' if duration and duration%60==0 else
-                    str(duration)+' 分钟' if duration else '窗口 '+('1' if slot=='primary' else '2'))
+            period=(str(duration//1440)+' days' if duration and duration%1440==0 else
+                    str(duration//60)+' hour' if duration and duration%60==0 else
+                    str(duration)+' min' if duration else 'Window '+('1' if slot=='primary' else '2'))
             result.append(dict(label=label,period=period,used=round(used,2),remaining=max(0,round(100-used,2)),resets_at=stamp(item.get('resetsAt'))))
-    if not result: raise ValueError('账户尚未返回可用额度；请确认电脑已登录 ChatGPT。')
+    if not result: raise ValueError('No usage data. Check that your computer is signed in to ChatGPT.')
     return result[:12]
 
 class ModuleManager:
@@ -232,7 +232,7 @@ class ModuleManager:
     def save_key(self,key,remove=False):
         key=str(key).strip()
         if not remove and (not key or len(key)>256 or not re.fullmatch(r'[A-Za-z0-9_.-]+',key)):
-            raise ValueError('请填写有效的 DeepSeek API Key。')
+            raise ValueError('Enter a valid DeepSeek API key.')
         with self.lock:
             value=self.credentials()
             if remove: value.pop('deepseek_key',None)
@@ -252,7 +252,7 @@ class ModuleManager:
         opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),NoRedirect())
         with opener.open(request,timeout=18) as response:
             payload=response.read(MAX_REMOTE+1)
-        if len(payload)>MAX_REMOTE: raise ValueError('数据过大。')
+        if len(payload)>MAX_REMOTE: raise ValueError('Data too large.')
         return json.loads(payload.decode('utf-8'))
 
     def import_codex(self,payload):
@@ -267,7 +267,7 @@ class ModuleManager:
                 items=app.fetch_news(ai_only=False)
                 import renderer as ui
                 with self.lock: old=self.cache.get(kind,{}).get('items',[])
-                value=dict(items=ui.merge_news_history(old,items),source='新闻快讯')
+                value=dict(items=ui.merge_news_history(old,items),source='Headlines')
             elif kind=='weibo':
                 raw=self.request_json('https://weibo.com/ajax/side/hotSearch',{
                     'User-Agent':app.BROWSER_UA if hasattr(app,'BROWSER_UA') else 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
@@ -278,21 +278,21 @@ class ModuleManager:
                     if not isinstance(item,dict) or item.get('is_ad'): continue
                     title=str(item.get('word') or item.get('note') or '').strip()[:150]
                     if not title: continue
-                    items.append(dict(name=title,content=title+'\n热度：'+str(item.get('num') or '—')[:30],
-                        url='https://s.weibo.com/weibo?q='+urllib.parse.quote('#'+title+'#'),time=int(time.time()),source='微博热搜',rank=len(items)+1))
-                if not items: raise ValueError('微博暂未返回公开榜单，请稍后重试。')
-                value=dict(items=items,source='微博')
+                    items.append(dict(name=title,content=title+'\nPopularity: '+str(item.get('num') or '—')[:30],
+                        url='https://s.weibo.com/weibo?q='+urllib.parse.quote('#'+title+'#'),time=int(time.time()),source='Weibo trends',rank=len(items)+1))
+                if not items: raise ValueError('Weibo trends unavailable. Try again later.')
+                value=dict(items=items,source='Weibo')
             else:
                 key=self.credentials().get('deepseek_key')
-                if not key: raise ValueError('请在手机后台配置 DeepSeek API Key。')
+                if not key: raise ValueError('Set your DeepSeek API key in the phone manager.')
                 raw=self.request_json('https://api.deepseek.com/user/balance',{'Authorization':'Bearer '+key})
                 rows=[]
                 for item in (raw.get('balance_infos') or [])[:4]:
                     if item.get('currency') not in ('CNY','USD'): continue
                     rows.append(dict(currency=item['currency'],total=money(item.get('total_balance')),
                         granted=money(item.get('granted_balance')),topped_up=money(item.get('topped_up_balance'))))
-                if not rows: raise ValueError('账户没有返回余额。')
-                value=dict(balances=rows,available=raw.get('is_available') is True,source='DeepSeek 官方 API')
+                if not rows: raise ValueError('No balance returned.')
+                value=dict(balances=rows,available=raw.get('is_available') is True,source='DeepSeek API')
                 with self.lock:
                     if self.credentials().get('deepseek_key')!=key: return
                     self._save(kind,dict(value,checked_at=time.time(),error=''))
@@ -300,7 +300,7 @@ class ModuleManager:
             self._save(kind,dict(value,checked_at=time.time(),error=''))
         except Exception as error:
             # Never persist request URLs, headers or exception text containing credentials.
-            message=str(error) if isinstance(error,ValueError) and not isinstance(error,json.JSONDecodeError) else '连接暂不可用，请稍后重试。'
+            message=str(error) if isinstance(error,ValueError) and not isinstance(error,json.JSONDecodeError) else 'Connection unavailable. Try again later.'
             with self.lock: old=copy.deepcopy(self.cache.get(kind,{}) or {})
             old.update(error=message[:120]); self._save(kind,old)
         finally:
@@ -312,19 +312,19 @@ class ModuleManager:
             return [row for row in value if isinstance(row,dict) and re.fullmatch(r'[a-f0-9]{24}',str(row.get('id','')))][:MAX_PHOTOS] if isinstance(value,list) else []
 
     def photo_path(self,identity):
-        if not re.fullmatch(r'[a-f0-9]{24}',str(identity)): raise ValueError('图片不存在。')
-        if not any(row['id']==identity for row in self.photos()): raise ValueError('图片不存在。')
+        if not re.fullmatch(r'[a-f0-9]{24}',str(identity)): raise ValueError('Photo not found.')
+        if not any(row['id']==identity for row in self.photos()): raise ValueError('Photo not found.')
         return self.data/'photos'/(identity+'.png')
 
     def add_photo(self,payload,name):
-        if not 0<len(payload)<=MAX_UPLOAD: raise ValueError('图片须小于 6 MB。')
+        if not 0<len(payload)<=MAX_UPLOAD: raise ValueError('Photo must be under 6 MB.')
         with self.lock:
             rows=self.photos()
-            if len(rows)>=MAX_PHOTOS: raise ValueError('最多保存 12 张图片，请先删除不用的图片。')
+            if len(rows)>=MAX_PHOTOS: raise ValueError('Photo limit is 12. Remove unused photos first.')
             try:
                 with Image.open(io.BytesIO(payload)) as source:
                     if source.format not in ('PNG','JPEG','WEBP') or source.width*source.height>MAX_PIXELS:
-                        raise ValueError('请用 JPG、PNG 或 WebP 图片，分辨率不超过 200 万像素；手机上传会自动缩小。')
+                        raise ValueError('Use JPG, PNG or WebP, up to 2 megapixels. Phone uploads resize automatically.')
                     source.seek(0)
                     photo=ImageOps.exif_transpose(source).convert('RGBA')
                     background=Image.new('RGBA',photo.size,'white'); background.alpha_composite(photo)
@@ -332,14 +332,14 @@ class ModuleManager:
                     photo.thumbnail((600,800),Image.Resampling.LANCZOS if hasattr(Image,'Resampling') else Image.LANCZOS)
                     output=io.BytesIO(); photo.save(output,'PNG'); normalized=output.getvalue()
             except (OSError,Image.DecompressionBombError,Image.DecompressionBombWarning):
-                raise ValueError('图片无法读取，请换一张 JPG 或 PNG。') from None
+                raise ValueError('Cannot read photo. Try another JPG or PNG.') from None
             identity=hashlib.sha256(normalized).hexdigest()[:24]
             if any(row['id']==identity for row in rows): return identity
             folder=self.data/'photos'; folder.mkdir(exist_ok=True)
             target=folder/(identity+'.png'); temporary=target.with_suffix('.tmp')
             with temporary.open('wb') as stream: stream.write(normalized); stream.flush(); os.fsync(stream.fileno())
             os.replace(temporary,target)
-            label=Path(str(name).replace('\\','/')).stem.strip()[:60] or '我的图片'
+            label=Path(str(name).replace('\\','/')).stem.strip()[:60] or 'My photos'
             rows.append(dict(id=identity,name=label,added_at=time.time(),width=photo.width,height=photo.height))
             atomic_json(self.data/'photos.json',rows)
             return identity
@@ -349,7 +349,7 @@ class ModuleManager:
             path=self.photo_path(identity)
             settings=config.get('settings',{})
             if identity in (settings.get('panel_photo'),settings.get('standby_photo')):
-                raise ValueError('这张图片正在使用，请先更换展示图片再删除。')
+                raise ValueError('This photo is in use. Select another before deleting it.')
             atomic_json(self.data/'photos.json',[row for row in self.photos() if row['id']!=identity])
             path.unlink(missing_ok=True)
 
@@ -361,7 +361,7 @@ def paint_panel(image,panel,current):
     ui.action_icon(d,'settings',482,360,26)
     ui.action_icon(d,'refresh' if kind!='photo' else 'next',552,360,26)
     checked=stamp(panel.get('checked_at'))
-    note=('更新中' if panel.get('refreshing') else '离线缓存' if panel.get('error') else '上次同步' if panel.get('stale') else '更新于')
+    note=('Updating' if panel.get('refreshing') else 'Offline cache' if panel.get('error') else 'Last synced' if panel.get('stale') else 'Updated')
     if kind=='photo':
         path=panel.get('photo_path')
         if path:
@@ -370,7 +370,7 @@ def paint_panel(image,panel,current):
                     thumb=ImageOps.contain(source.convert('L'),(540,156))
                 image.paste(thumb,(30+(540-thumb.width)//2,384+(156-thumb.height)//2)); return
             except OSError: pass
-        lines=['还没有选择图片','扫码进入手机后台上传并选用']
+        lines=['No photo selected','Scan to upload and select a photo']
     elif kind=='weibo':
         items=panel.get('items',[])
         if items:
@@ -380,7 +380,7 @@ def paint_panel(image,panel,current):
                 d.text((x,y),str(i+1),font=ui.font(15,True),fill=0,anchor='lt')
                 d.text((x+29,y),ui.fit_text(d,item['name'],16,229),font=ui.font(16),fill=0,anchor='lt')
             lines=[]
-        else: lines=[panel.get('error') or '等待首次更新','可在手机后台配置或重试']
+        else: lines=[panel.get('error') or 'Waiting for first update','Set up or retry in the phone manager']
     elif kind=='news':
         items=panel.get('items',[])
         if items:
@@ -388,7 +388,7 @@ def paint_panel(image,panel,current):
                 d.text((30,386+i*27),str(i+1),font=ui.font(16,True),fill=0,anchor='lt')
                 d.text((58,386+i*27),ui.fit_text(d,item['name'],17,505),font=ui.font(17),fill=0,anchor='lt')
             lines=[]
-        else: lines=[panel.get('error') or '等待首次更新','可在手机后台配置或重试']
+        else: lines=[panel.get('error') or 'Waiting for first update','Set up or retry in the phone manager']
     elif kind=='usage':
         accounts=panel.get('accounts',{})
         ds=accounts.get('deepseek',{}); codex=accounts.get('codex',{})
@@ -399,49 +399,49 @@ def paint_panel(image,panel,current):
         if balances:
             row=balances[0]; unit='¥' if row['currency']=='CNY' else '$'
             d.text((30,410),ui.fit_text(d,unit+row['total'],34,254,True),font=ui.font(34,True,True),fill=0,anchor='lt')
-            d.text((30,454),'可用余额 · '+row['currency'],font=ui.font(15),fill=45,anchor='lt')
-            d.text((30,480),'赠送 '+row['granted'],font=ui.font(14),fill=75,anchor='lt')
-            d.text((30,502),'充值 '+row['topped_up'],font=ui.font(14),fill=75,anchor='lt')
+            d.text((30,454),'Available balance · '+row['currency'],font=ui.font(15),fill=45,anchor='lt')
+            d.text((30,480),'Bonus '+row['granted'],font=ui.font(14),fill=75,anchor='lt')
+            d.text((30,502),'Top-up '+row['topped_up'],font=ui.font(14),fill=75,anchor='lt')
         else:
-            d.text((30,423),'尚未连接',font=ui.font(24,True),fill=75,anchor='lt')
-            d.text((30,465),'手机后台配置 API Key',font=ui.font(14),fill=80,anchor='lt')
+            d.text((30,423),'Not connected',font=ui.font(24,True),fill=75,anchor='lt')
+            d.text((30,465),'Set API key in phone manager',font=ui.font(14),fill=80,anchor='lt')
         windows=codex.get('windows',[])
         for i,row in enumerate(windows[:2]):
             y=413+i*54
-            label=row['period']+' · 剩余 '+f"{row['remaining']:g}%"
+            label=row['period']+' · left '+f"{row['remaining']:g}%"
             d.text((316,y),ui.fit_text(d,label,16,254,True),font=ui.font(16,True),fill=0,anchor='lt')
             d.rectangle((316,y+25,570,y+33),outline=0,width=1)
             end=316+round(254*min(100,max(0,row['remaining']))/100)
             if end>316: d.rectangle((316,y+25,end,y+33),fill=0)
-            d.text((570,y+37),'已用 '+f"{row['used']:g}%",font=ui.font(11),fill=80,anchor='rt')
+            d.text((570,y+37),'used '+f"{row['used']:g}%",font=ui.font(11),fill=80,anchor='rt')
         if not windows:
-            d.text((316,423),'等待同步',font=ui.font(24,True),fill=75,anchor='lt')
-            d.text((316,465),'在电脑运行额度同步助手',font=ui.font(14),fill=80,anchor='lt')
+            d.text((316,423),'Waiting for sync',font=ui.font(24,True),fill=75,anchor='lt')
+            d.text((316,465),'Run the usage sync helper on your computer',font=ui.font(14),fill=80,anchor='lt')
         for x,item in ((30,ds),(316,codex)):
             checked_at=stamp(item.get('checked_at'))
             if checked_at:
-                note='缓存 ' if item.get('error') or item.get('stale') else '更新 '
+                note='Cached ' if item.get('error') or item.get('stale') else 'Update '
                 d.text((x,533),note+datetime.fromtimestamp(checked_at,ui.TZ).strftime('%m-%d %H:%M'),font=ui.font(11),fill=80,anchor='lt')
         return
     elif kind=='codex':
         rows=panel.get('windows',[])
         for i,row in enumerate(rows[:2]):
             y=387+i*66
-            label=row['period']+' · 剩余 '+f"{row['remaining']:g}%"+' / 已用 '+f"{row['used']:g}%"
+            label=row['period']+' · left '+f"{row['remaining']:g}%"+' / used '+f"{row['used']:g}%"
             if len(rows)>2: label=row['label']+' '+label
             d.text((30,y),ui.fit_text(d,label,17,540),font=ui.font(17,True),fill=0,anchor='lt')
             d.rectangle((30,y+30,570,y+43),outline=0,width=1)
             end=30+int(540*row['remaining']/100)
             if end>30: d.rectangle((30,y+30,end,y+43),fill=0)
-        lines=[] if rows else ['等待同步 Codex 额度','在登录 Codex 的电脑上运行同步助手']
+        lines=[] if rows else ['Waiting for Codex usage','Run the sync helper on your signed-in computer']
     else:
         rows=panel.get('balances',[])
         if rows:
             row=rows[0]; unit='¥' if row['currency']=='CNY' else '$'
             d.text((30,391),unit+row['total'],font=ui.font(43,True,True),fill=0,anchor='lt')
-            d.text((32,448),'API 可用余额 · '+row['currency'],font=ui.font(17),fill=0,anchor='lt')
-            d.text((32,481),'赠送 '+row['granted']+' · 充值 '+row['topped_up'],font=ui.font(16),fill=70,anchor='lt')
-        lines=[] if rows else [panel.get('error') or '尚未连接 DeepSeek','扫码进入手机后台配置 API Key']
+            d.text((32,448),'API Available balance · '+row['currency'],font=ui.font(17),fill=0,anchor='lt')
+            d.text((32,481),'Bonus '+row['granted']+' · Top-up '+row['topped_up'],font=ui.font(16),fill=70,anchor='lt')
+        lines=[] if rows else [panel.get('error') or 'Not connected DeepSeek','Scan to configure your API key']
     for i,line in enumerate(lines[:2]): d.text((30,402+i*38),ui.fit_text(d,line,19 if i==0 else 16,540),font=ui.font(19 if i==0 else 16),fill=0 if i==0 else 90,anchor='lt')
     if checked:
         when=datetime.fromtimestamp(checked,ui.TZ).strftime('%m-%d %H:%M')
@@ -449,48 +449,48 @@ def paint_panel(image,panel,current):
 
 def detail_image(panel,page=0):
     import renderer as ui
-    image,d=ui.section_frame(panel['title'],'手机后台可切换模块与管理数据')
+    image,d=ui.section_frame(panel['title'],'Use the phone manager for modules and data')
     kind=panel['kind']
     lines=[]
     if kind=='usage':
         accounts=panel.get('accounts',{})
         ds=accounts.get('deepseek',{}); codex=accounts.get('codex',{})
-        lines=['DeepSeek · API 余额']
+        lines=['DeepSeek · API balance']
         for row in ds.get('balances',[]):
-            lines.extend([row['currency']+' '+row['total'],'赠送 '+row['granted']+' · 充值 '+row['topped_up']])
-        if not ds.get('balances'): lines.append('尚未连接，请在手机后台配置 API Key。')
+            lines.extend([row['currency']+' '+row['total'],'Bonus '+row['granted']+' · Top-up '+row['topped_up']])
+        if not ds.get('balances'): lines.append('Not connected. Set an API key in the phone manager.')
         if ds.get('error'): lines.append(ds['error'])
-        if stamp(ds.get('checked_at')): lines.append('更新 '+datetime.fromtimestamp(ds['checked_at'],ui.TZ).strftime('%m-%d %H:%M'))
-        lines+=['','Codex · 用量与余量']
+        if stamp(ds.get('checked_at')): lines.append('Update '+datetime.fromtimestamp(ds['checked_at'],ui.TZ).strftime('%m-%d %H:%M'))
+        lines+=['','Codex · usage and remaining quota']
         for row in codex.get('windows',[]):
-            lines.extend([row['label']+' · '+row['period'],f"已用 {row['used']:g}% · 剩余 {row['remaining']:g}%"])
-            if stamp(row.get('resets_at')): lines.append('重置 '+datetime.fromtimestamp(row['resets_at'],ui.TZ).strftime('%m-%d %H:%M'))
-        if not codex.get('windows'): lines.append('等待电脑额度同步助手传入。')
-        if stamp(codex.get('checked_at')): lines.append('同步 '+datetime.fromtimestamp(codex['checked_at'],ui.TZ).strftime('%m-%d %H:%M'))
-        lines+=['','余额与账户额度分别计量。']
+            lines.extend([row['label']+' · '+row['period'],f"used {row['used']:g}% · left {row['remaining']:g}%"])
+            if stamp(row.get('resets_at')): lines.append('Reset '+datetime.fromtimestamp(row['resets_at'],ui.TZ).strftime('%m-%d %H:%M'))
+        if not codex.get('windows'): lines.append('Waiting for the computer sync helper.')
+        if stamp(codex.get('checked_at')): lines.append('Sync '+datetime.fromtimestamp(codex['checked_at'],ui.TZ).strftime('%m-%d %H:%M'))
+        lines+=['','Balance and account usage are measured separately.']
     elif kind=='codex':
         for row in panel.get('windows',[]):
-            lines.extend([row['label']+' · '+row['period'],f"已用 {row['used']:g}% · 剩余 {row['remaining']:g}%"])
-            if row.get('resets_at'): lines.append('重置 '+datetime.fromtimestamp(row['resets_at'],ui.TZ).strftime('%m-%d %H:%M'))
+            lines.extend([row['label']+' · '+row['period'],f"used {row['used']:g}% · left {row['remaining']:g}%"])
+            if row.get('resets_at'): lines.append('Reset '+datetime.fromtimestamp(row['resets_at'],ui.TZ).strftime('%m-%d %H:%M'))
             lines.append('')
-        if not lines: lines=['还没有收到额度。','请在登录 Codex 的电脑上运行同步助手。']
+        if not lines: lines=['No usage data yet.','Run the sync helper on a computer signed in to Codex.']
     elif kind=='deepseek':
-        for row in panel.get('balances',[]): lines.extend([row['currency']+' API 余额',row['total'],'赠送 '+row['granted'],'充值 '+row['topped_up'],''])
-        lines+=['此接口提供余额，不提供已消耗 Token 总数。']
+        for row in panel.get('balances',[]): lines.extend([row['currency']+' API balance',row['total'],'Bonus '+row['granted'],'Top-up '+row['topped_up'],''])
+        lines+=['This API reports balance, not total tokens used.']
     elif kind=='photo':
         if panel.get('photo_path'):
             try:
                 with Image.open(panel['photo_path']) as source: photo=ImageOps.contain(source.convert('L'),(540,545))
                 image.paste(photo,(30+(540-photo.width)//2,120+(545-photo.height)//2))
-            except OSError: lines=['图片暂不可用，请在手机后台重新选择。']
-        else: lines=['请在手机后台上传并选择图片。']
+            except OSError: lines=['Photo unavailable. Select it again in the phone manager.']
+        else: lines=['Upload and select a photo in the phone manager.']
     wrapped=[]
     for line in lines: wrapped.extend(ui.wrap_lines(line,21,540) or [''])
     total=max(1,math.ceil(len(wrapped)/14)); page=max(0,min(page,total-1))
     for i,line in enumerate(wrapped[page*14:(page+1)*14]): d.text((30,125+i*34),line,font=ui.font(21),fill=0,anchor='lt')
     if panel.get('error'): d.text((30,622),ui.fit_text(d,panel['error'],16,540),font=ui.font(16),fill=60,anchor='lt')
     checked=stamp(panel.get('checked_at'))
-    if checked and kind!='usage': d.text((30,654),'数据时间 '+datetime.fromtimestamp(checked,ui.TZ).strftime('%m-%d %H:%M'),font=ui.font(16),fill=75,anchor='lt')
+    if checked and kind!='usage': d.text((30,654),'Data as of '+datetime.fromtimestamp(checked,ui.TZ).strftime('%m-%d %H:%M'),font=ui.font(16),fill=75,anchor='lt')
     ui.pager(d,page,total)
     for x,name in ((30,'back'),(214,'phone'),(398,'refresh')):
         if kind=='photo' and x==398: continue

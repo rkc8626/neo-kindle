@@ -18,7 +18,7 @@ from device_control import WiFiManager, PowerKeyListener, KindlePower, Framework
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0-pw3-today-1'
+BUILD='2.0.0-pw3-english-worldclock-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -105,7 +105,7 @@ class Device:
         command(['initctl','stop','lab126_gui'])
         time.sleep(3)
         result=command(['initctl','status','lab126_gui'])[1]
-        if 'stop/waiting' not in result: raise RuntimeError('Kindle 原界面未停止：'+result)
+        if 'stop/waiting' not in result: raise RuntimeError('Kindle interface did not stop: '+result)
         self.framework_bridge.ensure()
         # The reader/browser may have drawn since we last owned the screen.
         self.last_frame_digest=None
@@ -175,12 +175,12 @@ class Device:
         self.restore_gui()
         time.sleep(3)
         code,_=command(['lipc-set-prop','com.lab126.appmgrd','start','app://com.lab126.browser'])
-        if code: raise RuntimeError('日程编辑器未能打开。')
+        if code: raise RuntimeError('Could not open the event editor.')
         time.sleep(2)
         code,_=command(['lipc-set-prop','com.lab126.browser','gotoURL',url])
         if code:
             code,_=command(['lipc-set-prop','com.lab126.appmgrd','start','app://com.lab126.browser#going?url='+url])
-            if code: raise RuntimeError('日程编辑器未能打开。')
+            if code: raise RuntimeError('Could not open the event editor.')
 
     def allow_lan(self,address,mask):
         import ipaddress
@@ -435,9 +435,9 @@ class Application:
         return json.loads(self.fetch_text(url))
 
     def city(self,name):
-        query=urllib.parse.urlencode(dict(name=name,count=1,language='zh',format='json'))
+        query=urllib.parse.urlencode(dict(name=name,count=1,language='en',format='json'))
         values=self.fetch_json('https://geocoding-api.open-meteo.com/v1/search?'+query).get('results',[])
-        if not values: raise ValueError('未找到城市，可试用拼音或英文名。')
+        if not values: raise ValueError('City not found. Try its English name.')
         return values[0]
 
     def update_weather(self,relocate=False):
@@ -449,19 +449,19 @@ class Application:
         if not location or old_city!=city or (not city and relocate):
             if city:
                 location=self.city(city)
-                location['source']='手动城市'
+                location['source']='Selected city'
             else:
                 result=self.fetch_json('https://ipwho.is/')
-                if not result.get('success'): raise ValueError('网络定位暂不可用。')
-                name=result.get('city') or result.get('region') or '未知城市'
+                if not result.get('success'): raise ValueError('IP location unavailable.')
+                name=result.get('city') or result.get('region') or 'Unknown city'
                 try:
                     translated=self.city(name)
                     if abs(translated['latitude']-result['latitude'])<0.5 and abs(translated['longitude']-result['longitude'])<0.5: name=translated['name']
                 except Exception: pass
-                location=dict(name=name,latitude=result['latitude'],longitude=result['longitude'],source='网络定位')
+                location=dict(name=name,latitude=result['latitude'],longitude=result['longitude'],source='IP location')
         params=dict(latitude=location['latitude'],longitude=location['longitude'],current='temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m',daily='weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone='Asia/Shanghai',forecast_days=7)
         weather=self.fetch_json('https://api.open-meteo.com/v1/forecast?'+urllib.parse.urlencode(params))
-        if 'current' not in weather or 'daily' not in weather: raise ValueError('天气数据不完整。')
+        if 'current' not in weather or 'daily' not in weather: raise ValueError('Incomplete weather data.')
         if self.store.read().get('city','')!=city: return
         with self.lock:
             self.state.update(weather=weather,weather_at=now().isoformat(),location=location,error='',requested_city=city)
@@ -513,7 +513,7 @@ class Application:
             name=(raw.get('title') or raw.get('content_text') or '').strip()
             link=(raw.get('uri') or '').strip()
             if not name or not link or (ai_only and not AI_KW.search(name)): continue
-            items.append({'name':name,'content':raw.get('content_text') or name,'url':link,'time':raw.get('display_time') or 0,'source':'华尔街见闻'})
+            items.append({'name':name,'content':raw.get('content_text') or name,'url':link,'time':raw.get('display_time') or 0,'source':'WallstreetCN'})
             if len(items)>=50: break
         return items
 
@@ -529,23 +529,23 @@ class Application:
             if not name or not link: continue
             try: stamp=int(datetime.strptime(raw.get('date',''),'%Y-%m-%d %H:%M:%S').replace(tzinfo=TZ).timestamp())
             except ValueError: stamp=0
-            items.append({'name':name,'url':link,'time':stamp,'source':'东方财富'})
+            items.append({'name':name,'url':link,'time':stamp,'source':'Eastmoney'})
         return items[:50]
 
     def fetch_news(self,ai_only=True):
         config=self.store.read()
         settings=config.get('settings',{})
         errors=[]
-        for key,label,fetcher in (('news_wallstreetcn','华尔街见闻',self.fetch_wallstreetcn),('news_eastmoney','东方财富',self.fetch_eastmoney)):
+        for key,label,fetcher in (('news_wallstreetcn','WallstreetCN',self.fetch_wallstreetcn),('news_eastmoney','Eastmoney',self.fetch_eastmoney)):
             if not settings.get(key,True): continue
             try:
                 items=fetcher() if ai_only else fetcher(ai_only=False)
                 if items: return items
-                errors.append(label+'暂无相关资讯')
+                errors.append(label+'No related news')
             except Exception as error:
                 errors.append(label+'：'+type(error).__name__)
         if not errors: return []
-        raise ValueError('资讯获取失败（'+'，'.join(errors)+'）')
+        raise ValueError('News request failed ('+'，'.join(errors)+'）')
 
     def update_news(self):
         config=self.store.read()
@@ -577,7 +577,7 @@ class Application:
                 self.news_wake.wait(); self.news_wake.clear(); continue
             try: self.update_news()
             except Exception as error:
-                with self.lock: self.state['news_error']='资讯更新失败：'+type(error).__name__
+                with self.lock: self.state['news_error']='News update failed: '+type(error).__name__
                 LOG.warning('News update unavailable: %s',type(error).__name__)
             finally:
                 with self.lock: self.state['news_refreshing']=False
@@ -635,7 +635,7 @@ class Application:
             except Exception as failure:
                 try: detail=self.modules.weibo_detail(item)
                 except (OSError,ValueError): pass
-                error=str(failure) if isinstance(failure,ValueError) and not isinstance(failure,json.JSONDecodeError) else '新闻来源暂不可用，请稍后重试。'
+                error=str(failure) if isinstance(failure,ValueError) and not isinstance(failure,json.JSONDecodeError) else 'News unavailable. Try again later.'
                 LOG.warning('Weibo related-news detail unavailable: %s',type(failure).__name__)
             item.update(content=modules.detail_body(item,detail,error=error),detail_loading=False)
             if not self.stop.is_set(): self.requests.put(('weibo_detail_result',generation,item))
@@ -710,7 +710,7 @@ class Application:
         import qrcode
         frame=Image.new('L',(600,800),255)
         draw=ImageDraw.Draw(frame)
-        draw.text((30,30),'手机管理面板',font=font(30,True),fill=0,anchor='lt')
+        draw.text((30,30),'Phone manager',font=font(30,True),fill=0,anchor='lt')
         try: address=self.connection()
         except Exception: address=None
         if address:
@@ -719,14 +719,14 @@ class Application:
             picture=qr.make_image(fill_color='black',back_color='white').convert('L')
             frame.paste(picture,((600-picture.width)//2,135))
             status,_,_,_=self.wifi_view()
-            network=status.get('ssid') or '正在读取网络名称'
+            network=status.get('ssid') or 'Reading network name'
             draw.text((30,555),ui.fit_text(draw,'Wi-Fi：'+network,20,540),font=font(20,True),fill=0,anchor='lt')
-            draw.text((30,586),'手机连同一 Wi-Fi，扫码打开。',font=font(18),fill=0,anchor='lt')
-            draw.text((30,612),'设备地址：'+address+':'+str(PORT),font=font(18),fill=0,anchor='lt')
+            draw.text((30,586),'Connect your phone to the same Wi-Fi, then scan.',font=font(18),fill=0,anchor='lt')
+            draw.text((30,612),'Device address: '+address+':'+str(PORT),font=font(18),fill=0,anchor='lt')
         else:
-            draw.text((30,200),'请先让 Kindle 连接 Wi-Fi。',font=font(25),fill=0,anchor='lt')
-        draw.text((30,653),'正在更新，请稍候…' if self.updating else '此页开启时，电脑可无线更新看板。',font=font(20),fill=0,anchor='lt')
-        draw.text((30,689),'完成后自动返回看板。' if self.updating else '离开此页即关闭更新入口。',font=font(16),fill=70,anchor='lt')
+            draw.text((30,200),'Connect your Kindle to Wi-Fi first.',font=font(25),fill=0,anchor='lt')
+        draw.text((30,653),'Updating, please wait…' if self.updating else 'Keep this page open for wireless updates.',font=font(20),fill=0,anchor='lt')
+        draw.text((30,689),'Returns to the dashboard when complete.' if self.updating else 'Leave this page to disable updates.',font=font(16),fill=70,anchor='lt')
         ui.icon_button(draw,(30,728,570,777),'back')
         return frame
 
@@ -737,12 +737,12 @@ class Application:
 
     def start_wifi_operation(self,operation,*args):
         if not self.wifi:
-            with self.lock: self.wifi_message='电脑预览不控制本机 Wi-Fi。'
+            with self.lock: self.wifi_message='Desktop preview does not control Wi-Fi.'
             self.redraw.set(); return
         with self.lock:
             if self.wifi_busy: return
             self.wifi_busy=True
-            self.wifi_message={'scan':'正在扫描附近网络…','toggle':'正在切换 Wi-Fi…','connect':'正在连接，请稍候…','status':'正在读取 Wi-Fi 状态…'}.get(operation,'请稍候…')
+            self.wifi_message={'scan':'Scanning networks…','toggle':'Switching Wi-Fi…','connect':'Connecting, please wait…','status':'Reading Wi-Fi status…'}.get(operation,'Please wait…')
         self.redraw.set()
         def work():
             status=None; networks=None; message=''
@@ -750,26 +750,26 @@ class Application:
                 with self.wifi_lock:
                     if operation=='scan':
                         status=self.wifi.status()
-                        if status.get('enabled') is False: raise DeviceControlError('Wi-Fi 已关闭，请先开启。')
+                        if status.get('enabled') is False: raise DeviceControlError('Turn on Wi-Fi first.')
                         networks=self.wifi.scan()
                         status=self.wifi.status()
-                        message='扫描完成，找到 '+str(len(networks))+' 个网络。'
+                        message='Scan complete: '+str(len(networks))+' networks found.'
                     elif operation=='toggle':
                         enabled=self.wifi.is_enabled()
-                        if enabled is None: raise DeviceControlError('无法确认 Wi-Fi 开关状态。')
+                        if enabled is None: raise DeviceControlError('Cannot confirm Wi-Fi state.')
                         status=self.wifi.set_enabled(not enabled)
                         networks=[] if enabled else self.wifi_networks
-                        message='Wi-Fi 已关闭。' if enabled else 'Wi-Fi 已开启，可扫描网络。'
+                        message='Wi-Fi is off.' if enabled else 'Wi-Fi is on. You can scan now.'
                     elif operation=='connect':
                         status=self.wifi.connect(*args)
-                        message='已连接 '+(status.get('ssid') or args[0])+'。'
+                        message='Connected '+(status.get('ssid') or args[0])+'。'
                     else:
-                        status=self.wifi.status(); message='Wi-Fi 状态已更新。'
+                        status=self.wifi.status(); message='Wi-Fi status updated.'
             except DeviceControlError as error:
                 message=str(error)
             except Exception as error:
                 LOG.warning('Wi-Fi operation failed: %s',type(error).__name__)
-                message='Wi-Fi 操作未完成（'+type(error).__name__+'），请重试。'
+                message='Wi-Fi action failed ('+type(error).__name__+'). Please retry.'
             with self.lock:
                 if status is not None: self.wifi_status=status
                 if networks is not None: self.wifi_networks=copy.deepcopy(networks)
@@ -794,10 +794,10 @@ class Application:
                     with self.lock:
                         self.standby_restore_wifi=False
                         self.wifi_status=status
-                        self.wifi_message='Wi-Fi 已恢复。'
+                        self.wifi_message='Wi-Fi restored.'
             except Exception as error:
                 LOG.warning('Wi-Fi resume failed: %s',type(error).__name__)
-                with self.lock: self.wifi_message='Wi-Fi 尚未恢复，请在设置中手动开启。'
+                with self.lock: self.wifi_message='Wi-Fi not restored. Turn it on in settings.'
             if self.standby.is_set(): return
             self.weather_wake.set(); self.news_wake.set(); self.network_wake.set()
             self.requests.put('wifi_changed')
@@ -809,7 +809,7 @@ class Application:
         if self.pomodoro.view()['state']=='running':
             self.mode='pomodoro'; self.redraw.set(); return
         if self.mode=='form' and self.form:
-            self.form.message='请先保存或取消，再进入待机。'
+            self.form.message='Save or cancel before entering sleep.'
             self.redraw.set(); return
         self.note_activity()
         if self.device: self.update_battery()
@@ -868,8 +868,9 @@ class Application:
             action=native_input.tap(self.form,x,y)
             return ('form',action) if action else None
         if mode=='dashboard':
-            if 30<=x<368 and 25<=y<130: return 'calendar_today'
-            if 368<=x<570 and 55<=y<130: return 'pomodoro'
+            if ui.inside(x,y,ui.HEADER_DATE): return 'calendar_today'
+            if ui.inside(x,y,ui.HEADER_CLOCK): return 'world_clock'
+            if ui.inside(x,y,ui.HEADER_COUNTDOWN): return 'pomodoro'
             if ui.inside(x,y,ui.MAIN_PHONE): return 'pair'
             if ui.inside(x,y,ui.MAIN_SETTINGS): return 'settings'
             if ui.inside(x,y,ui.MAIN_EXIT): return 'quit'
@@ -910,6 +911,8 @@ class Application:
             if 30<=x<570 and 592<=y<764 and not (290<=x<310):
                 i=(y-592)//56*2+(0 if x<300 else 1)
                 if i<5 and i<len(self.shown_events): return ('event',i)
+        elif mode=='world_clock':
+            if 30<=x<202 and 728<=y<777: return 'dashboard'
         elif mode=='module_picker':
             if 30<=x<570 and 120<=y<660:
                 index=(y-120)//90
@@ -979,6 +982,7 @@ class Application:
         elif mode=='weather' and 728<=y<777:
             if 30<=x<202: return 'dashboard'
             if 214<=x<386: return 'refresh_weather'
+            if 398<=x<570: return ('setting_cycle','temperature_unit')
         elif mode=='settings':
             for box,action in ui.settings_hitboxes(self.settings_page):
                 if ui.inside(x,y,box): return action
@@ -993,7 +997,7 @@ class Application:
                 if ui.inside(x,y,box) and i<len(self.wifi_networks): return ('wifi_select',i)
         elif mode=='pair' and 728<=y<777 and 30<=x<570: return 'dashboard'
         elif mode=='news':
-            if 516<=x<580 and 8<=y<62 and self.news_item and self.news_item.get('source')=='微博热搜': return 'weibo_detail_refresh'
+            if 516<=x<580 and 8<=y<62 and self.news_item and self.news_item.get('source')=='Weibo trends': return 'weibo_detail_refresh'
             if 728<=y<777:
                 if 30<=x<202: return 'news_back'
                 if 214<=x<386: return 'news_prev'
@@ -1008,6 +1012,7 @@ class Application:
         if self.mode=='form' and self.form: return native_input.render(self.form)
         if self.mode=='pair': return self.pair_image()
         if self.mode=='pomodoro': return ui.render_pomodoro(self.pomodoro.view())
+        if self.mode=='world_clock': return ui.render_world_clock(now(),self.preferences().get('time_format','24'))
         config,state=self.snapshot()
         current=now()
         time_format=self.preferences().get('time_format','24')
@@ -1051,7 +1056,7 @@ class Application:
                 self.news_list_page=page; self.news_list_total=total
                 self.shown_news=copy.deepcopy(selected)
             return ui.render_news_history(feed,page,state.get('news_refreshing',False),time_format=time_format,title=state['panel']['title'],history=state['panel']['kind']!='weibo')
-        if self.mode=='weather': return ui.render_weather(state,current,time_format=time_format)
+        if self.mode=='weather': return ui.render_weather(state,current,time_format=time_format,temperature_unit=config['settings'].get('temperature_unit','C'))
         if self.mode=='calendar': return ui.render_calendar(config,self.calendar_year,self.calendar_month,current)
         if self.mode in ('todos','agenda'):
             items=ui.todo_items(config) if self.mode=='todos' else ui.all_events(config,self.agenda_day)
@@ -1066,7 +1071,7 @@ class Application:
         try: result=render(config,state,current=current)
         except (ValueError,TypeError,KeyError,IndexError,OverflowError,AttributeError):
             LOG.exception('Feed layout failed; keeping the local agenda available')
-            state.update(weather=None,news=[],news_at=None,news_error='资讯暂不可用')
+            state.update(weather=None,news=[],news_at=None,news_error='News unavailable')
             result=render(config,state,current=current)
         if capture:
             feed=state['panel'].get('items',[])[:10 if state['panel']['kind']=='weibo' else 5] if state['panel']['kind'] in ('news','weibo') else news_items(state.get('news'))[:6]
@@ -1079,7 +1084,7 @@ class Application:
     def handle_action(self,action):
         if isinstance(action,tuple) and action[0]=='weibo_detail_result':
             if (not self.updating and self.mode=='news' and action[1]==self.detail_generation
-                    and self.news_item and self.news_item.get('source')=='微博热搜'
+                    and self.news_item and self.news_item.get('source')=='Weibo trends'
                     and self.modules.detail_key(self.news_item)==self.modules.detail_key(action[2])):
                 self.news_item=action[2]
                 self.news_pages=paginate(self.news_item['content'],size=24,per_page=16)
@@ -1140,7 +1145,7 @@ class Application:
                     new=self.store.change(old['revision'],'settings',dict(settings=changes))
                 self.mode='settings'; self.settings_changed(old,new)
             except (ValueError,Conflict):
-                self.photo_message='图片或设置已更新，请重新选择。'; self.redraw.set()
+                self.photo_message='Photos or settings changed. Please select again.'; self.redraw.set()
             return
         if action=='panel_detail':
             kind=modules.selected(self.store.read())
@@ -1157,7 +1162,7 @@ class Application:
             elif kind=='photo': self.mode='module'; self.redraw.set(); return
             else: self.mode='module'; self.redraw.set(); return
         if self.mode=='form' and action=='dashboard' and self.form:
-            self.form.message='正在填写内容，请先保存或取消。'
+            self.form.message='Please save or cancel your edits first.'
             self.redraw.set()
             return
         if action=='city_editor':
@@ -1241,7 +1246,7 @@ class Application:
             except (Conflict,ValueError,OSError):
                 LOG.warning('Todo change rejected',exc_info=True)
                 self.mode='todos'
-                self.todo_message='内容有更新或暂不能保存，请核对后再点。'
+                self.todo_message='Content changed or cannot be saved. Check and retry.'
             self.redraw.set()
         elif action=='refresh_weather':
             with self.lock: self.state['weather_refreshing']=True
@@ -1258,11 +1263,11 @@ class Application:
             if 0<=action[1]<len(self.shown_news):
                 self.news_return=self.mode
                 self.news_item=self.shown_news[action[1]]
-                if self.news_item.get('source')=='微博热搜':
+                if self.news_item.get('source')=='Weibo trends':
                     self.open_weibo_detail(self.news_item); return
                 body=self.news_item.get('content') or self.news_item.get('name') or ''
-                if self.news_item.get('source')=='东方财富':
-                    body+='\n（全文较长，请用手机打开资讯列表，点进原文查看。）'
+                if self.news_item.get('source')=='Eastmoney':
+                    body+='\n(Open the original article on your phone for the full text.)'
                 self.news_pages=paginate(body,size=24,per_page=16)
                 self.news_page=0; self.mode='news'; self.redraw.set()
         elif action=='weibo_detail_refresh' and self.mode=='news':
@@ -1292,7 +1297,7 @@ class Application:
                 except (Conflict,ValueError,OSError):
                     LOG.warning('Event delete failed',exc_info=True)
                     self.event_confirm=False
-                    self.event_message='未删除：日程可能已在其他入口更新，请返回后重新打开。'
+                    self.event_message='Not deleted: this event may have changed. Go back and reopen it.'
             self.redraw.set()
         elif isinstance(action,tuple) and action[0]=='day':
             self.agenda_day=action[1]; self.list_page=0; self.mode='agenda'; self.redraw.set()
@@ -1306,7 +1311,7 @@ class Application:
                 index=self.calendar_year*12+self.calendar_month-1+(-1 if action=='month_prev' else 1)
                 if 12<=index<120000: self.calendar_year,self.calendar_month=index//12,index%12+1
             self.redraw.set()
-        elif action in ('dashboard','pair','weather','todos','agenda','calendar','settings'):
+        elif action in ('dashboard','pair','weather','todos','agenda','calendar','settings','world_clock'):
             self.mode=action
             if action in ('todos','agenda'):
                 self.list_page=0; self.todo_message=''
@@ -1319,14 +1324,14 @@ class Application:
         if op=='cancel':
             if form.dirty and not form.cancel_confirm:
                 form.cancel_confirm=True; form.delete_confirm=False
-                form.message='内容未保存；再点左下角叉号放弃。'
+                form.message='Unsaved changes. Tap the cross again to discard.'
             else: self.mode=self.form_return; self.form=None
         elif op in ('save','delete'):
             if op=='save' and form.composition:
-                form.message='请先点候选字，完成拼音输入后保存。'
+                form.message='Choose a candidate before saving.'
             elif op=='delete' and not form.delete_confirm:
                 form.delete_confirm=True; form.cancel_confirm=False
-                form.message='再点右上角勾号，确认删除这条内容。'
+                form.message='Tap the top-right check mark again to confirm deletion.'
             else:
                 if form.kind=='wifi' and op=='save':
                     try:
@@ -1355,10 +1360,10 @@ class Application:
                     if form.kind=='city': self.weather_wake.set()
                     self.mode=self.form_return; self.form=None
                 except Conflict:
-                    form.message='此条内容已被修改或删除；草稿保留，请核对。'
+                    form.message='This entry changed or was deleted. Your draft is kept.'
                     form.conflict=True
                 except ValueError as error: form.message=str(error)
-                except OSError: form.message='暂未保存，请检查存储；草稿仍保留。'
+                except OSError: form.message='Not saved. Check storage; your draft is kept.'
         else: form.action(action)
         self.redraw.set()
 
@@ -1423,7 +1428,7 @@ class Application:
                     next_idle_check=time.monotonic()+1
             moment=now()
             stamp=self.display_stamp(moment)
-            modes=('dashboard','pair','news','news_history','pomodoro','event','weather','todos','agenda','calendar','form','settings','wifi','screensaver','module','module_picker','photo_picker')
+            modes=('world_clock','dashboard','pair','news','news_history','pomodoro','event','weather','todos','agenda','calendar','form','settings','wifi','screensaver','module','module_picker','photo_picker')
             if self.mode in modes and (stamp!=previous_minute or self.redraw.is_set()):
                 try:
                     self.drawing=True
@@ -1451,7 +1456,7 @@ class Application:
 
     def display_stamp(self,moment):
         if self.mode=='screensaver': return 'calendar:'+moment.date().isoformat()
-        return moment.strftime('%Y-%m-%d %H:')+str(moment.minute if self.mode=='dashboard' else moment.minute//5)
+        return moment.strftime('%Y-%m-%d %H:')+str(moment.minute if self.mode in ('dashboard','world_clock') else moment.minute//5)
 
     def network_loop(self):
         next_wifi_status=0
@@ -1586,7 +1591,7 @@ class Application:
                     body=pages.page(app.store.read(),prefix,app.csrf,query.get('device')==['kindle'],query.get('edit',[''])[0],query.get('delete',[''])[0],query.get('message',[''])[0],query.get('date',[''])[0])
                     self.reply(200,phone.wrap_legacy(body,prefix,'calendar'))
                 except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError): self.close_connection=True
-                except (OSError,ValueError): self.reply(503,pages.error_page('Kindle 正在通过 USB 连接电脑，请拔线后重试。',prefix))
+                except (OSError,ValueError): self.reply(503,pages.error_page('Kindle is connected by USB. Unplug and retry.',prefix))
             def receive_update(self):
                 def reject(code,message):
                     # Drain bounded rejected uploads so Windows clients receive
@@ -1610,16 +1615,16 @@ class Application:
                 app.maintain_power()
                 try:
                     size=int(self.headers.get('Content-Length','0'))
-                    if not 0<size<=updater.MAX_PACKAGE: raise ValueError('更新包过大或为空。')
+                    if not 0<size<=updater.MAX_PACKAGE: raise ValueError('Update package is empty or too large.')
                     self.connection.settimeout(60)
                     payload=self.rfile.read(size)
-                    if len(payload)!=size: raise ValueError('上传未完成。')
+                    if len(payload)!=size: raise ValueError('Upload incomplete.')
                     staged=updater.stage(payload,app.root)
                 except Exception as error:
                     LOG.warning('Wireless stage failed',exc_info=True)
                     with app.lock: app.updating=False
                     app.redraw.set()
-                    message=str(error) if isinstance(error,ValueError) else '更新未完成，当前版本保持不变。'
+                    message=str(error) if isinstance(error,ValueError) else 'Update failed. Current version is unchanged.'
                     return self.reply(400,json.dumps(dict(error=message),ensure_ascii=False).encode(),'application/json')
                 try:
                     self.reply(202,json.dumps(dict(id=staged['id'],build=staged['build'],status='restarting')).encode(),'application/json')
@@ -1641,7 +1646,7 @@ class Application:
                     if not 0<size<=16384: return self.reply(413,b'Request too large','text/plain')
                     raw=urllib.parse.parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True)
                     values={k:v[0] for k,v in raw.items()}
-                    if not secrets.compare_digest(values.get('csrf','').encode('utf-8'),app.csrf.encode('ascii')): return self.reply(403,pages.error_page('页面已过期，请重新打开。',prefix))
+                    if not secrets.compare_digest(values.get('csrf','').encode('utf-8'),app.csrf.encode('ascii')): return self.reply(403,pages.error_page('Page expired. Please reopen it.',prefix))
                     action=values.get('action','')
                     app.note_activity()
                     if action=='refresh_news':
@@ -1657,8 +1662,8 @@ class Application:
                         self.reply(303,b'',location=location)
                         return
                     if action=='display':
-                        if app.standby.is_set(): return self.reply(409,pages.error_page('看板正在待机，请先轻触 Kindle 屏幕唤醒。',prefix))
-                        self.reply(200,pages.layout('返回看板','<h1>正在返回看板…</h1>'))
+                        if app.standby.is_set(): return self.reply(409,pages.error_page('Dashboard is asleep. Tap the Kindle screen to wake it.',prefix))
+                        self.reply(200,pages.layout('Dashboard','<h1>Returning to dashboard…</h1>'))
                         timer=threading.Timer(1,lambda:app.requests.put('dashboard')); timer.daemon=True; timer.start()
                         return
                     app.config=app.store.change(values.get('revision','-1'),action,values)
@@ -1667,12 +1672,12 @@ class Application:
                     if action=='city': app.weather_wake.set()
                     if action=='setting' and values.get('key','').startswith('news_'): app.news_wake.set()
                     if action=='setting' and values.get('key')=='weather_interval': app.weather_wake.set()
-                    query={'message':'已保存，Kindle 会自动更新。'}
+                    query={'message':'Saved. Your Kindle will update automatically.'}
                     if values.get('device')=='kindle': query['device']='kindle'
                     self.reply(303,b'',location=prefix+('/todos?' if action.startswith('todo_') else '/?')+urllib.parse.urlencode(query))
                 except Conflict as error: self.reply(409,pages.error_page(str(error),prefix))
-                except (ValueError,UnicodeError): self.reply(400,pages.error_page('请检查内容，标题最多 100 字、备注最多 200 字。日程日期为年-月-日，时间为时:分。',prefix))
-                except OSError: self.reply(503,pages.error_page('Kindle 正在通过 USB 连接电脑，请拔线后重试。',prefix))
+                except (ValueError,UnicodeError): self.reply(400,pages.error_page('Check the fields: title up to 100 characters, note up to 200. Use YYYY-MM-DD and HH:MM.',prefix))
+                except OSError: self.reply(503,pages.error_page('Kindle is connected by USB. Unplug and retry.',prefix))
 
             def receive_calendar(self):
                 def reply(code,value):
@@ -1709,35 +1714,36 @@ class Application:
                 try:
                     maximum=modules.MAX_UPLOAD if path.endswith('/photo-upload') else 32768
                     size=int(self.headers.get('Content-Length','0'))
-                    if not 0<size<=maximum: return fail(413,'上传内容过大或为空。')
+                    if not 0<size<=maximum: return fail(413,'Upload is empty or too large.')
                     binary=path!=prefix+'/manage-action'
-                    if binary and not hmac.compare_digest(self.headers.get('X-CSRF-Token','').encode(),app.csrf.encode()): return self.reject_post(403,json.dumps(dict(error='页面已过期，请重新打开。'),ensure_ascii=False).encode('utf-8'),'application/json; charset=utf-8')
+                    if binary and not hmac.compare_digest(self.headers.get('X-CSRF-Token','').encode(),app.csrf.encode()): return self.reject_post(403,json.dumps(dict(error='Page expired. Please reopen it.'),ensure_ascii=False).encode('utf-8'),'application/json; charset=utf-8')
                     body=self.rfile.read(size)
-                    if len(body)!=size: return fail(400,'上传不完整。')
+                    if len(body)!=size: return fail(400,'Upload incomplete.')
                     if path==prefix+'/photo-upload':
-                        identity=app.modules.add_photo(body,urllib.parse.unquote(self.headers.get('X-Photo-Name','图片')))
+                        identity=app.modules.add_photo(body,urllib.parse.unquote(self.headers.get('X-Photo-Name','Photo')))
                         return self.reply(201,json.dumps(dict(id=identity)).encode(),'application/json')
                     if path==prefix+'/codex-usage':
                         app.modules.import_codex(json.loads(body.decode('utf-8')))
                         app.redraw.set()
                         return self.reply(200,b'{"saved":true}','application/json')
                     values={k:v[0] for k,v in urllib.parse.parse_qs(body.decode('utf-8'),keep_blank_values=True).items()}
-                    if not hmac.compare_digest(values.get('csrf','').encode(),app.csrf.encode()): return fail(403,'页面已过期，请重新打开。')
-                    old=app.store.read(); action=values.get('action'); updates={}; target='/modules'; message='已保存，Kindle 会自动更新。'
+                    if not hmac.compare_digest(values.get('csrf','').encode(),app.csrf.encode()): return fail(403,'Page expired. Please reopen it.')
+                    old=app.store.read(); action=values.get('action'); updates={}; target='/modules'; message='Saved. Your Kindle will update automatically.'
                     if action=='module': updates={k:values.get(k) for k in ('panel_module','module_interval')}
                     elif action=='settings':
                         updates={k:values.get(k) for k in ('time_format','weather_interval','full_refresh','idle_minutes','standby_wifi','sleep_display','news_wallstreetcn','news_eastmoney')}
                         if 'dashboard_layout' in values: updates['dashboard_layout']=values['dashboard_layout']
+                        if 'temperature_unit' in values: updates['temperature_unit']=values['temperature_unit']
                         target='/settings'
-                        if updates['sleep_display']=='photo' and not old['settings'].get('standby_photo'): raise ValueError('请先在图片库选一张待机图片。')
+                        if updates['sleep_display']=='photo' and not old['settings'].get('standby_photo'): raise ValueError('Choose a sleep photo first.')
                     elif action=='photo_select':
                         identity=values.get('id',''); app.modules.photo_path(identity)
                         if values.get('target')=='panel': updates=dict(panel_photo=identity,panel_module='photo')
                         elif values.get('target')=='standby': updates=dict(standby_photo=identity,sleep_display='photo')
-                        else: raise ValueError('图片用途无效。')
+                        else: raise ValueError('Invalid photo target.')
                         target='/photos'
                     elif action=='photo_delete':
-                        if int(values.get('revision',-1))!=old['revision']: raise Conflict('设置已更新，请刷新页面。')
+                        if int(values.get('revision',-1))!=old['revision']: raise Conflict('Settings changed. Refresh the page.')
                         app.modules.delete_photo(values.get('id',''),old); target='/photos'
                     elif action=='deepseek_key': app.modules.save_key(values.get('api_key','')); app.module_wake.set()
                     elif action=='remove_deepseek_key': app.modules.save_key('',remove=True); app.redraw.set()
@@ -1745,20 +1751,20 @@ class Application:
                         if not app.standby.is_set():
                             if modules.selected(old)=='finance': app.news_wake.set()
                             else: app.module_wake.set()
-                        message='已请求更新，请稍后刷新本页。'
+                        message='Update requested. Refresh this page shortly.'
                     elif action in ('wifi_scan','wifi_connect'):
-                        if not app.wifi: raise ValueError('此设备不支持 Wi-Fi 配置。')
-                        if app.wifi_busy: raise ValueError('正在处理 Wi-Fi，请稍后再试。')
+                        if not app.wifi: raise ValueError('Wi-Fi configuration is unavailable on this device.')
+                        if app.wifi_busy: raise ValueError('Wi-Fi is busy. Try again shortly.')
                         if action=='wifi_connect':
                             ssid=values.get('ssid',''); password=values.get('password','')
                             app.wifi._validate(ssid,password)
                             app.start_wifi_operation('connect',ssid,password)
                         else: app.start_wifi_operation('scan')
-                        target='/settings'; message='正在处理 Wi-Fi，稍后刷新状态查看结果。'
+                        target='/settings'; message='Working on Wi-Fi. Refresh shortly for the result.'
                     elif action=='standby':
-                        if app.protected_mode(): raise ValueError('请先结束或暂停番茄钟，并保存正在填写的内容。')
-                        app.requests.put('standby'); target='/settings'; message='已请求待机，按 Kindle 电源键可唤醒。'
-                    else: raise ValueError('未知操作。')
+                        if app.protected_mode(): raise ValueError('Pause or finish the countdown and save your edits first.')
+                        app.requests.put('standby'); target='/settings'; message='Sleep requested. Press the power button to wake.'
+                    else: raise ValueError('Unknown action.')
                     if updates:
                         payload=dict(settings=updates)
                         if action=='settings': payload['city']=values.get('city','')
@@ -1766,13 +1772,13 @@ class Application:
                         app.settings_changed(old,new)
                     location=prefix+target+'?'+urllib.parse.urlencode(dict(message=message))
                     return self.reply(303,b'',location=location)
-                except Conflict as error: return self.reply(409,phone.shell('内容已更新','<h1>请刷新后重试</h1><p>'+pages.escape(str(error))+'</p><a href="'+prefix+'/manage">返回面板</a>',prefix))
+                except Conflict as error: return self.reply(409,phone.shell('Content changed','<h1>Refresh and retry</h1><p>'+pages.escape(str(error))+'</p><a href="'+prefix+'/manage">Back to dashboard</a>',prefix))
                 except (ValueError,UnicodeError,DeviceControlError) as error:
-                    message=str(error) if isinstance(error,(ValueError,DeviceControlError)) else '内容格式不正确。'
+                    message=str(error) if isinstance(error,(ValueError,DeviceControlError)) else 'Invalid content format.'
                     if path==prefix+'/manage-action':
-                        return self.reply(400,phone.shell('暂未保存','<h1>暂未保存</h1><p>'+pages.escape(message)+'</p><a href="'+prefix+'/manage">返回面板</a>',prefix))
+                        return self.reply(400,phone.shell('Not saved','<h1>Not saved</h1><p>'+pages.escape(message)+'</p><a href="'+prefix+'/manage">Back to dashboard</a>',prefix))
                     return fail(400,message)
-                except OSError: return fail(503,'设备存储暂不可用，请拔下 USB 后重试。')
+                except OSError: return fail(503,'Storage unavailable. Disconnect USB and retry.')
         return Handler
 
     def run(self,port=PORT):
@@ -1815,7 +1821,7 @@ def main():
         application=Application(native=False)
         image=application.frame()
         assert image.size==(600,800) and image.mode=='L'
-        for mode in ('todos','agenda','calendar','weather','news_history','pomodoro','settings','wifi','screensaver','module_picker','module','photo_picker'):
+        for mode in ('world_clock','todos','agenda','calendar','weather','news_history','pomodoro','settings','wifi','screensaver','module_picker','module','photo_picker'):
             application.mode=mode
             assert application.frame().size==(600,800) and application.frame().mode=='L'
         for page in ui.SETTINGS_TABS:
@@ -1849,7 +1855,7 @@ def main():
             assert store.read()['settings']['time_format']=='12'
             store.change(1,'setting',dict(key='news_wallstreetcn',value=False))
             store.change(2,'setting',dict(key='news_eastmoney',value=False))
-            assert not ui.enabled_news(store.read(),[dict(name='AI',source='华尔街见闻'),dict(name='AI',source='东方财富')])
+            assert not ui.enabled_news(store.read(),[dict(name='AI',source='WallstreetCN'),dict(name='AI',source='Eastmoney')])
         import PIL, qrcode
         assert qrcode.make('Kindle standalone self-test').convert('L').width>0
         ssl.create_default_context(cafile=str(ROOT/'assets/cacert.pem'))

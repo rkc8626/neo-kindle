@@ -89,11 +89,11 @@ class FeatureTests(unittest.TestCase):
 
     def test_date_opens_current_month_and_clock_opens_timer_setup(self):
         self.a.calendar_year,self.a.calendar_month=2020,1
-        self.a.handle_action(self.a.tap_action(120,90))
+        self.a.handle_action(self.a.tap_action(120,45))
         self.assertEqual(self.a.mode,'calendar')
         self.assertEqual((self.a.calendar_year,self.a.calendar_month),(ui.now().year,ui.now().month))
         self.a.handle_action('dashboard')
-        self.a.handle_action(self.a.tap_action(480,90))
+        self.a.handle_action(self.a.tap_action(480,45))
         self.assertEqual(self.a.mode,'pomodoro')
         self.assertEqual(self.a.pomodoro.state,'idle')
         self.assertEqual(self.a.pomodoro.view()['remaining'],2700)
@@ -136,11 +136,11 @@ class FeatureTests(unittest.TestCase):
         with patch.object(app,'command',side_effect=lambda args,**kwargs:values[args[-1]]):
             self.a.update_battery()
             self.assertTrue(self.a.state['charging']); self.assertTrue(self.a.redraw.is_set())
-            charging=ui.render(self.a.store.read(),self.a.state,current=ui.now()).crop((390,20,580,50)).tobytes()
+            charging=ui.render(self.a.store.read(),self.a.state,current=ui.now()).crop((480,0,580,20)).tobytes()
             self.a.redraw.clear(); self.a.update_battery(); self.assertFalse(self.a.redraw.is_set())
             values['isCharging']=(0,'0'); self.a.update_battery()
             self.assertFalse(self.a.state['charging']); self.assertTrue(self.a.redraw.is_set())
-            plain=ui.render(self.a.store.read(),self.a.state,current=ui.now()).crop((390,20,580,50)).tobytes()
+            plain=ui.render(self.a.store.read(),self.a.state,current=ui.now()).crop((480,0,580,20)).tobytes()
             self.assertTrue(charging!=plain,'Charging indicator must visibly change')
             values['isCharging']=(1,'unknown'); self.a.update_battery()
             self.assertIsNone(self.a.state['charging'])

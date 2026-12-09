@@ -46,7 +46,7 @@ class Modules(unittest.TestCase):
         payload=rates(); payload['rateLimits']=dict(primary=dict(usedPercent=99))
         windows=modules.codex_windows(payload)
         self.assertEqual(windows[0]['remaining'],70)
-        self.assertEqual(windows[1]['period'],'7 天')
+        self.assertEqual(windows[1]['period'],'7 days')
         self.assertEqual(modules.codex_windows(rates(120))[0]['remaining'],0)
         with self.assertRaises(ValueError): modules.codex_windows({'rateLimits':{'primary':{'usedPercent':None}}})
         for bad in (float('nan'),float('inf'),-5):

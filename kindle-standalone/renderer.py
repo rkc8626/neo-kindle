@@ -7,6 +7,7 @@ from PIL import Image,ImageDraw,ImageFont
 ROOT=Path(__file__).resolve().parent
 FONT_ASSETS=Path(os.environ.get('KINDLE_PREFLIGHT_ASSETS',str(ROOT/'assets')))
 TZ=timezone(timedelta(hours=8))
+WEEKDAYS=('Mon','Tue','Wed','Thu','Fri','Sat','Sun')
 NEWS_LIMIT=300
 NEWS_MAX_AGE=48*3600
 def now(): return datetime.now(TZ)
@@ -499,15 +500,15 @@ def calendar_labels(day):
     return lunar_label,tuple(festivals),term
 
 def weather_name(code):
-    if code == 0: return '晴'
-    if code in (1,2): return '多云'
-    if code == 3: return '阴'
-    if code in (45,48): return '雾'
-    if code in (51,53,55,56,57): return '毛毛雨'
-    if code in (61,63,65,66,67,80,81,82): return '雨'
-    if code in (71,73,75,77,85,86): return '雪'
-    if code in (95,96,99): return '雷雨'
-    return '天气待更新'
+    if code == 0: return 'Clear'
+    if code in (1,2): return 'Partly cloudy'
+    if code == 3: return 'Overcast'
+    if code in (45,48): return 'Fog'
+    if code in (51,53,55,56,57): return 'Drizzle'
+    if code in (61,63,65,66,67,80,81,82): return 'Rain'
+    if code in (71,73,75,77,85,86): return 'Snow'
+    if code in (95,96,99): return 'Thunderstorm'
+    return 'Weather unavailable'
 
 @lru_cache(maxsize=32)
 def font(size,bold=False,numeric=False):
@@ -544,8 +545,8 @@ def news_items(value):
 def enabled_news(config,items):
     settings=config.get('settings') or {}
     sources={
-        '华尔街见闻':settings.get('news_wallstreetcn',True),
-        '东方财富':settings.get('news_eastmoney',True),
+        'WallstreetCN':settings.get('news_wallstreetcn',True),
+        'Eastmoney':settings.get('news_eastmoney',True),
     }
     return [item for item in items if sources.get(item.get('source'),True)]
 
@@ -571,7 +572,7 @@ def merge_news_history(previous,incoming=(),current=None,fallback=None):
         if retained<stamp-NEWS_MAX_AGE: continue
         item=dict(name=name,url=url,source=source,time=int(published or 0),seen_at=seen)
         content=str(raw.get('content') or old.get('content') or '')
-        if content: item['content']=content[:12000]+('…（更多内容请用手机查看原文）' if len(content)>12000 else '')
+        if content: item['content']=content[:12000]+('… (Open the original on your phone for more.)' if len(content)>12000 else '')
         unique[key]=item
     return sorted(unique.values(),key=lambda v:v['time'] or v['seen_at'],reverse=True)[:NEWS_LIMIT]
 
@@ -582,7 +583,7 @@ def clock_text(moment,time_format='24'):
     return moment.strftime('%H:%M')
 
 def event_time(value,time_format='24'):
-    if not value: return '全天'
+    if not value: return 'All day'
     try: return clock_text(datetime.strptime(str(value),'%H:%M'),time_format)
     except (TypeError,ValueError): return str(value)
 
@@ -627,11 +628,11 @@ def future_events(config,current):
     future.sort(key=lambda e:(e['date'],e.get('time','') or '00:00',e['id']))
     return future
 
-BUTTON_ICONS={'返回':'back','取消':'back','放弃':'close','上一页':'prev','下一页':'next',
-              '上个月':'prev','下个月':'next','本月':'today','新增':'plus','日历':'calendar',
-              '全部日程':'list','刷新':'refresh','扫描':'refresh','修改':'edit','删除':'trash',
-              '确认删除':'check','保存':'check','下一项':'next_field','暂停':'pause','继续':'play',
-              '开始':'play','重置':'reset','再来一轮':'reset','立即待机':'standby'}
+BUTTON_ICONS={'Back':'back','Cancel':'back','Discard':'close','Previous':'prev','Next':'next',
+              'Previous month':'prev','Next month':'next','This month':'today','Add':'plus','Calendar':'calendar',
+              'All events':'list','Refresh':'refresh','Scan':'refresh','Edit':'edit','Delete':'trash',
+              'Confirm delete':'check','Save':'check','Next field':'next_field','Pause':'pause','Resume':'play',
+              'Start':'play','Reset':'reset','Start again':'reset','Sleep now':'standby'}
 
 def action_icon(d,name,cx,cy,size=28,fill=0):
     """Stroke icons do not depend on Unicode glyph coverage on the Kindle."""
@@ -715,10 +716,10 @@ def render_news_detail(item,page,pages,current=None,time_format='24'):
     current=current or now()
     image=Image.new('L',(600,800),255)
     d=ImageDraw.Draw(image)
-    weibo=item.get('source')=='微博热搜'
-    d.text((30,25),'微博热搜' if weibo else 'AI 金融资讯',font=font(20,True),fill=0,anchor='lt')
+    weibo=item.get('source')=='Weibo trends'
+    d.text((30,25),'Weibo trends' if weibo else 'AI & finance',font=font(20,True),fill=0,anchor='lt')
     when=fmt_news_full(item.get('time'),time_format)
-    meta=('加载中' if item.get('detail_loading') else '相关新闻摘要') if weibo else (item.get('source') or '')+((' · '+when) if when else '')
+    meta=('Loading' if item.get('detail_loading') else 'Related news summary') if weibo else (item.get('source') or '')+((' · '+when) if when else '')
     d.text((502 if weibo else 570,28),fit_text(d,meta,14,300 if weibo else 360),font=font(14),fill=80,anchor='rt')
     if weibo: action_icon(d,'refresh',551,36,26,160 if item.get('detail_loading') else 0)
     d.line((30,58,570,58),fill=0,width=2)
@@ -728,19 +729,19 @@ def render_news_detail(item,page,pages,current=None,time_format='24'):
     for line in pages[page]:
         d.text((30,yy),line,font=font(24),fill=0,anchor='lt'); yy+=38
     if total>1:
-        d.text((570,700),f'第 {page+1} / {total} 页',font=font(14),fill=110,anchor='rt')
-    _draw_buttons(d,('返回','上一页' if page>0 else '','下一页' if page<total-1 else ''))
+        d.text((570,700),f'Page {page+1} / {total} ',font=font(14),fill=110,anchor='rt')
+    _draw_buttons(d,('Back','Previous' if page>0 else '','Next' if page<total-1 else ''))
     return image
 
 def render_event_detail(event,confirm,current=None,message='',time_format='24'):
     current=current or now()
     image=Image.new('L',(600,800),255)
     d=ImageDraw.Draw(image)
-    d.text((30,25),'日程详情',font=font(20,True),fill=0,anchor='lt')
+    d.text((30,25),'Event details',font=font(20,True),fill=0,anchor='lt')
     d.line((30,58,570,58),fill=0,width=2)
     try:
         edate=datetime.strptime(event['date'],'%Y-%m-%d').date()
-        dlabel=event['date']+' 周'+'一二三四五六日'[edate.weekday()]
+        dlabel=event['date']+' '+WEEKDAYS[edate.weekday()]
     except (ValueError,KeyError):
         dlabel=event.get('date','')
     d.text((30,95),dlabel,font=font(34,True),fill=0,anchor='lt')
@@ -758,17 +759,17 @@ def render_event_detail(event,confirm,current=None,message='',time_format='24'):
             if y+24>bottom: truncated=True; break
             d.text((30,y),line,font=font(20),fill=80,anchor='lt'); y+=32
     if truncated:
-        d.text((30,bottom+5),'更多内容请在日程管理中查看。',font=font(16),fill=80,anchor='lt')
+        d.text((30,bottom+5),'Open the manager for more details.',font=font(16),fill=80,anchor='lt')
     if message:
         for i,line in enumerate(wrap_lines(message,20,540)[:4]):
             d.text((30,570+i*30),line,font=font(20),fill=0,anchor='lt')
-        _draw_buttons(d,('返回','',''))
+        _draw_buttons(d,('Back','',''))
     elif confirm:
-        d.text((30,570),'确认删除这条日程？',font=font(22,True),fill=0,anchor='lt')
-        d.text((30,606),'确认日期和内容后，点右下角勾号。',font=font(16),fill=80,anchor='lt')
-        _draw_buttons(d,('取消','','确认删除'))
+        d.text((30,570),'Delete this event?',font=font(22,True),fill=0,anchor='lt')
+        d.text((30,606),'Check the details, then tap the check mark.',font=font(16),fill=80,anchor='lt')
+        _draw_buttons(d,('Cancel','','Confirm delete'))
     else:
-        _draw_buttons(d,('返回','修改','删除'))
+        _draw_buttons(d,('Back','Edit','Delete'))
     return image
 
 def icon(draw, code, x, y, scale=1):
@@ -810,23 +811,23 @@ def num(value,suffix=''):
 
 def compact_weather(d,state,current):
     location=state.get('location') or {}
-    d.text((30,153),fit_text(d,location.get('name','等待定位'),23,236,True),font=font(23,True),fill=0,anchor='lt')
+    d.text((30,153),fit_text(d,location.get('name','Locating'),23,236,True),font=font(23,True),fill=0,anchor='lt')
     weather=state.get('weather')
     if weather:
         c=weather['current']
         value=num(c.get('temperature_2m'))
         d.text((26,196),value,font=font(66,True,True),fill=0,anchor='lt')
         tw=d.textlength(value,font=font(66,True,True))
-        d.text((32+tw,204),'°',font=font(29),fill=0,anchor='lt')
+        d.text((32+tw,204),'°'+state.get('temperature_unit','C'),font=font(29),fill=0,anchor='lt')
         icon(d,c.get('weather_code',-1),183,184,0.85)
         d.text((185,259),weather_name(c.get('weather_code')),font=font(16),fill=0,anchor='lt')
-        d.text((30,274),'体感 '+num(c.get('apparent_temperature'),'°')+' · 湿度 '+num(c.get('relative_humidity_2m'),'%'),font=font(15),fill=60,anchor='lt')
+        d.text((30,274),'Feels like '+num(c.get('apparent_temperature'),'°'+state.get('temperature_unit','C'))+' · Humidity '+num(c.get('relative_humidity_2m'),'%'),font=font(15),fill=60,anchor='lt')
         at=parsed_time(state.get('weather_at'))
         stale=bool(state.get('error')) or not at or (current-at).total_seconds()>1800
-        label='缓存 · 点此看预报' if stale else '点此查看未来天气 ›'
+        label='Cached · tap for forecast' if stale else 'Tap for the forecast ›'
     else:
-        d.text((30,215),'天气连接中',font=font(26,True),fill=0,anchor='lt')
-        label='点此查看预报 ›'
+        d.text((30,215),'Connecting to weather',font=font(26,True),fill=0,anchor='lt')
+        label='Tap for the forecast ›'
     d.text((30,305),label,font=font(14),fill=75,anchor='lt')
 
 MAIN_PHONE=(310,707,390,762)
@@ -868,19 +869,19 @@ def render_todos(config,page=0,message=''):
     all_items=todo_items(config)
     items,page,total=page_slice(all_items,page)
     pending=len(todo_items(config,False))
-    image,d=section_frame('全部待办',message or f'未完成 {pending} · 已完成 {len(all_items)-pending} · 点方框完成 / 恢复')
-    if not items: d.text((30,155),'暂无待办，点下方加号新增。',font=font(23),fill=0,anchor='lt')
+    image,d=section_frame('All tasks',message or f'Pending {pending} · Completed {len(all_items)-pending} · Tap the box to complete / restore')
+    if not items: d.text((30,155),'No tasks. Tap + to add one.',font=font(23),fill=0,anchor='lt')
     for i,item in enumerate(items):
         y=125+i*85; done=bool(item.get('done'))
         checkbox(d,36,y+8,30,done)
         title=fit_text(d,item['title'],23,480,True)
         d.text((88,y+7),title,font=font(23,True),fill=95 if done else 0,anchor='lt')
         if done: d.line((88,y+21,88+d.textlength(title,font=font(23,True)),y+21),fill=80,width=2)
-        note=item.get('note') or ('已完成 · 点方框恢复' if done else '点内容修改')
+        note=item.get('note') or ('Done · tap the box to restore' if done else 'Tap to edit')
         d.text((88,y+43),fit_text(d,note,16,480),font=font(16),fill=95,anchor='lt')
         d.line((30,y+80,570,y+80),fill=205,width=1)
     pager(d,page,total)
-    _draw_buttons(d,('返回','新增',''))
+    _draw_buttons(d,('Back','Add',''))
     return image
 
 def all_events(config,day=None):
@@ -890,32 +891,32 @@ def all_events(config,day=None):
 
 def render_agenda(config,page=0,day=None,time_format='24'):
     events,page,total=page_slice(all_events(config,day),page)
-    title=day.replace('-',' / ') if day else '全部日程'
-    image,d=section_frame(title,f'共 {len(all_events(config,day))} 项 · 点条目查看详情')
-    if not events: d.text((30,155),'暂无日程，点下方加号新增。',font=font(23),fill=0,anchor='lt')
+    title=day.replace('-',' / ') if day else 'All events'
+    image,d=section_frame(title,f'Total {len(all_events(config,day))} items · Tap an event for details')
+    if not events: d.text((30,155),'No events. Tap + to add one.',font=font(23),fill=0,anchor='lt')
     for i,event in enumerate(events):
         y=125+i*85
         d.text((30,y),event['date']+'  '+event_time(event.get('time'),time_format),font=font(17,True),fill=65,anchor='lt')
         d.text((30,y+30),fit_text(d,event['title'],23,540,True),font=font(23,True),fill=0,anchor='lt')
         d.line((30,y+80,570,y+80),fill=205,width=1)
     pager(d,page,total)
-    _draw_buttons(d,('返回','新增','日历'))
+    _draw_buttons(d,('Back','Add','Calendar'))
     return image
 
-def render_news_history(items,page=0,refreshing=False,time_format='24',title='AI 金融资讯',history=True):
+def render_news_history(items,page=0,refreshing=False,time_format='24',title='AI & finance',history=True):
     selected,page,total=page_slice(items,page)
-    subtitle='正在更新资讯…' if refreshing else ('最近 48 小时' if history else '当前榜单')+f' · 共 {len(items)} 条 · 点条目查看'
-    image,d=section_frame(title+(' · 历史' if history else ' · 全部'),subtitle)
-    if not selected: d.text((30,155),'最近 48 小时暂无已缓存资讯。',font=font(22),fill=0,anchor='lt')
+    subtitle='Updating news…' if refreshing else ('Past 48 hours' if history else 'Trending now')+f' · Total {len(items)} items · Tap to read'
+    image,d=section_frame(title+(' · History' if history else ' · All'),subtitle)
+    if not selected: d.text((30,155),'No cached news in the past 48 hours.',font=font(22),fill=0,anchor='lt')
     for i,item in enumerate(selected):
         y=125+i*85
-        meta=fmt_news_full(item.get('time'),time_format) or '获取于 '+fmt_news_full(item.get('seen_at'),time_format)
+        meta=fmt_news_full(item.get('time'),time_format) or 'Fetched '+fmt_news_full(item.get('seen_at'),time_format)
         d.text((30,y),fit_text(d,meta+' · '+item.get('source',''),16,540),font=font(16),fill=75,anchor='lt')
         for j,line in enumerate(wrap_lines(' '.join(item['name'].split()),20,540)[:2]):
             d.text((30,y+25+j*24),line,font=font(20),fill=0,anchor='lt')
         d.line((30,y+80,570,y+80),fill=205,width=1)
     pager(d,page,total)
-    _draw_buttons(d,('返回','',''))
+    _draw_buttons(d,('Back','',''))
     return image
 
 POMO_MINUS=(110,581,230,640)
@@ -925,8 +926,8 @@ def render_pomodoro(timer):
     state=timer['state']; remaining=timer['remaining']
     duration=timer.get('duration',2700)
     minutes=max(0,math.ceil(remaining/60))
-    label={'idle':'设置时长','running':'专注中 · 保持唤醒','paused':'已暂停','done':'专注完成'}[state]
-    image,d=section_frame('番茄钟',label)
+    label={'idle':'Set duration','running':'Running · stays awake','paused':'Paused','done':'Time is up'}[state]
+    image,d=section_frame('Countdown',label)
     circle=(110,160,490,540)
     fraction=max(0,min(1,remaining/max(1,duration)))
     if state=='idle': d.ellipse(circle,outline=190,width=3)
@@ -935,17 +936,17 @@ def render_pomodoro(timer):
         # Pillow angles advance clockwise; erase from noon toward the right.
         d.arc(circle,-90+360*(1-fraction),270,fill=0,width=18)
     d.text((300,239),str(minutes),font=font(130,True,True),fill=0,anchor='mt')
-    d.text((300,408),'分钟' if state=='idle' else '分钟剩余' if state!='done' else '休息一下',font=font(27,True),fill=0,anchor='mt')
+    d.text((300,408),'min' if state=='idle' else 'minutes left' if state!='done' else 'Time is up',font=font(27,True),fill=0,anchor='mt')
     if state=='idle':
         icon_button(d,POMO_MINUS,'minus',28,disabled=duration<=300)
         icon_button(d,POMO_PLUS,'plus',28,disabled=duration>=10800)
-        d.text((300,600),'5 分钟',font=font(18),fill=75,anchor='mt')
+        d.text((300,600),'5 min',font=font(18),fill=75,anchor='mt')
     elif state!='done':
-        d.text((300,603),f'本轮 {round(duration/60)} 分钟',font=font(20),fill=75,anchor='mt')
-    toggle='暂停' if state=='running' else '继续' if state=='paused' else '开始' if state=='idle' else ''
+        d.text((300,603),f'Duration {round(duration/60)} min',font=font(20),fill=75,anchor='mt')
+    toggle='Pause' if state=='running' else 'Resume' if state=='paused' else 'Start' if state=='idle' else ''
     if state=='running':
-        d.text((300,657),'暂停后可返回看板',font=font(17),fill=85,anchor='mt')
-    _draw_buttons(d,('' if state=='running' else '返回',toggle,'重置' if state!='idle' else ''))
+        d.text((300,657),'Pause to return to the dashboard',font=font(17),fill=85,anchor='mt')
+    _draw_buttons(d,('' if state=='running' else 'Back',toggle,'Reset' if state!='idle' else ''))
     return image
 
 def month_days(year,month):
@@ -954,8 +955,8 @@ def month_days(year,month):
 
 def render_calendar(config,year,month,current=None):
     current=current or now()
-    image,d=section_frame('日历',f'{year} 年 {month} 月 · 有圆点的日期含日程')
-    for i,label in enumerate('一二三四五六日'):
+    image,d=section_frame('Calendar',f'{calendar.month_name[month]} {year} · Dots mark events')
+    for i,label in enumerate(WEEKDAYS):
         d.text((30+(i+0.5)*77,125),label,font=font(20,True),fill=0,anchor='mt')
     counts={}
     for e in config['events']: counts[e['date']]=counts.get(e['date'],0)+1
@@ -969,9 +970,9 @@ def render_calendar(config,year,month,current=None):
             d.text((x+38,y+18),str(day),font=font(23,True,True),fill=255 if today else 0,anchor='mt')
             if counts.get(f'{year:04d}-{month:02d}-{day:02d}'):
                 d.ellipse((x+35,y+57,x+41,y+63),fill=0)
-    for x,label in ((30,'上个月'),(214,'本月'),(398,'下个月')):
+    for x,label in ((30,'Previous month'),(214,'This month'),(398,'Next month')):
         icon_button(d,(x,660,x+172,707),BUTTON_ICONS[label])
-    _draw_buttons(d,('返回','新增','全部日程'))
+    _draw_buttons(d,('Back','Add','All events'))
     return image
 
 def weather_rows(state,current=None):
@@ -991,35 +992,36 @@ def weather_rows(state,current=None):
         rows.append(row)
     return rows[:7]
 
-def render_weather(state,current=None,time_format='24'):
+def render_weather(state,current=None,time_format='24',temperature_unit='C'):
+    state=weather_in_unit(state,temperature_unit)
     current=current or now()
     location=state.get('location')
-    name=str(location.get('name') or '天气') if isinstance(location,dict) else '天气'
+    name=str(location.get('name') or 'Weather') if isinstance(location,dict) else 'Weather'
     at=parsed_time(state.get('weather_at'))
     stale=bool(state.get('error')) or not at or (current-at).total_seconds()>1800
-    update_text=at.strftime('%m-%d')+' '+clock_text(at,time_format) if at else '等待联网'
-    subtitle=('缓存预报 · ' if stale else '更新于 ')+update_text
-    if state.get('weather_refreshing'): subtitle='正在刷新天气…'
-    image,d=section_frame(fit_text(_MEASURE,name+' · 未来天气',28,540,True),subtitle)
+    update_text=at.strftime('%m-%d')+' '+clock_text(at,time_format) if at else 'Waiting for network'
+    subtitle=('Cached forecast · ' if stale else 'Updated ')+update_text
+    if state.get('weather_refreshing'): subtitle='Updating weather…'
+    image,d=section_frame(fit_text(_MEASURE,name+' · Forecast',28,540,True),subtitle)
     weather=state.get('weather')
     c=weather.get('current',{}) if isinstance(weather,dict) else {}
     if not isinstance(c,dict): c={}
-    d.text((30,124),'现在 '+num(c.get('temperature_2m'),'°')+' · '+weather_name(c.get('weather_code')),font=font(26,True),fill=0,anchor='lt')
-    d.text((30,166),'体感 '+num(c.get('apparent_temperature'),'°')+'   湿度 '+num(c.get('relative_humidity_2m'),'%')+'   风速 '+num(c.get('wind_speed_10m'),' km/h'),font=font(17),fill=70,anchor='lt')
+    d.text((30,124),'Now '+num(c.get('temperature_2m'),'°'+state.get('temperature_unit','C'))+' · '+weather_name(c.get('weather_code')),font=font(26,True),fill=0,anchor='lt')
+    d.text((30,166),'Feels like '+num(c.get('apparent_temperature'),'°'+state.get('temperature_unit','C'))+'   Humidity '+num(c.get('relative_humidity_2m'),'%')+'   Wind '+num(c.get('wind_speed_10m'),' km/h'),font=font(17),fill=70,anchor='lt')
     rows=weather_rows(state,current)
-    if not rows: d.text((30,260),'暂无未来预报，联网后点刷新图标。',font=font(22),fill=0,anchor='lt')
+    if not rows: d.text((30,260),'No forecast yet. Connect and tap refresh.',font=font(22),fill=0,anchor='lt')
     for i,row in enumerate(rows):
         y=212+i*64
         day=row['date']
-        label='今天' if day==current.date() else ('明天' if day==current.date()+timedelta(days=1) else '周'+'一二三四五六日'[day.weekday()])
+        label='Today' if day==current.date() else ('Tom' if day==current.date()+timedelta(days=1) else WEEKDAYS[day.weekday()])
         d.text((30,y),label+' '+day.strftime('%m/%d'),font=font(18,True),fill=0,anchor='lt')
         icon(d,row['weather_code'] if isinstance(row['weather_code'],int) else -1,156,y-10,0.48)
         d.text((213,y),weather_name(row['weather_code']),font=font(18),fill=0,anchor='lt')
-        d.text((347,y),num(row['temperature_2m_min'])+'～'+num(row['temperature_2m_max'],'°'),font=font(20,True),fill=0,anchor='lt')
-        d.text((570,y+3),'降水 '+num(row['precipitation_probability_max'],'%'),font=font(15),fill=70,anchor='rt')
+        d.text((347,y),num(row['temperature_2m_min'])+'～'+num(row['temperature_2m_max'],'°'+state.get('temperature_unit','C')),font=font(20,True),fill=0,anchor='lt')
+        d.text((570,y+3),'Rain '+num(row['precipitation_probability_max'],'%'),font=font(15),fill=70,anchor='rt')
         d.line((30,y+50,570,y+50),fill=205,width=1)
-    d.text((30,683),'未来 7 天 · 预报会随更新变化 · Open-Meteo',font=font(15),fill=80,anchor='lt')
-    _draw_buttons(d,('返回','刷新',''))
+    d.text((30,683),'7-day forecast · Open-Meteo',font=font(15),fill=80,anchor='lt')
+    _draw_buttons(d,('Back','Refresh','°'+('C' if temperature_unit=='F' else 'F')))
     return image
 
 SETTINGS_TABS=('content','display','network')
@@ -1033,7 +1035,7 @@ def settings_hitboxes(page):
     actions={
         'content':['module_picker',('setting_cycle','module_interval'),('setting','news_wallstreetcn'),('setting','news_eastmoney'),('photos','panel'),'pair'],
         'display':[('setting_cycle','time_format'),('setting_cycle','full_refresh'),('setting_cycle','sleep_display'),('photos','standby'),('setting_cycle','idle_minutes'),('setting','standby_wifi')],
-        'network':['wifi','pair','city_editor',('setting_cycle','weather_interval')],
+        'network':['wifi','pair','city_editor',('setting_cycle','weather_interval'),('setting_cycle','temperature_unit')],
     }
     return list(zip(SETTINGS_TAB_BOXES,[('settings_tab',key) for key in SETTINGS_TABS]))+list(zip(SETTINGS_ROWS,actions.get(page,actions['content'])))+[(SETTINGS_STANDBY,'standby'),((398,728,570,777),'pair')]
 
@@ -1041,9 +1043,9 @@ def settings_hitboxes(page):
 def render_settings(config,state,wifi_status=None,power_available=True,page='content',photos=None):
     import modules
     settings=config.get('settings') or {}
-    image,d=section_frame('本机设置','轻触项目修改 · 周期选项依次切换')
+    image,d=section_frame('Settings','Tap a setting to change it')
     action_icon(d,'settings',540,45,30,90)
-    for key,label,box in zip(SETTINGS_TABS,('内容','显示·待机','网络·天气'),SETTINGS_TAB_BOXES):
+    for key,label,box in zip(SETTINGS_TABS,('Content','Display','Network'),SETTINGS_TAB_BOXES):
         active=key==page
         d.rounded_rectangle(box,radius=6,fill=0 if active else 255,outline=0,width=2)
         d.text(((box[0]+box[2])//2,138),label,font=font(19,True),fill=255 if active else 0,anchor='mm')
@@ -1056,42 +1058,42 @@ def render_settings(config,state,wifi_status=None,power_available=True,page='con
             d.text((515,middle),fit_text(d,str(value),17,260),font=font(17),fill=65,anchor='rm')
             action_icon(d,'next',546,middle,16,100)
         else:
-            d.text((500,middle),'开启' if toggle else '关闭',font=font(17),fill=70,anchor='rm')
+            d.text((500,middle),'On' if toggle else 'Off',font=font(17),fill=70,anchor='rm')
             checkbox(d,520,middle-14,28,toggle)
 
     def photo_name(key):
-        return next((item['name'] for item in photos or [] if item['id']==settings.get(key)),'选择图片')
+        return next((item['name'] for item in photos or [] if item['id']==settings.get(key)),'Choose photo')
 
     if page=='display':
-        row(0,'时间格式',str(settings.get('time_format','24'))+' 小时')
-        row(1,'全刷频率',f"每 {settings.get('full_refresh',10)} 次变化")
-        row(2,'待机画面','全屏图片' if settings.get('sleep_display')=='photo' else '日历与日程')
-        row(3,'待机图片',photo_name('standby_photo'))
+        row(0,'Time format',str(settings.get('time_format','24'))+' hour')
+        row(1,'Full refresh',f"Every {settings.get('full_refresh',10)} changes")
+        row(2,'Sleep screen','Full-screen photo' if settings.get('sleep_display')=='photo' else 'Calendar & events')
+        row(3,'Sleep photo',photo_name('standby_photo'))
         idle=settings.get('idle_minutes',15)
-        row(4,'自动待机','关闭' if idle==0 else f'{idle} 分钟')
-        row(5,'待机断网','',bool(settings.get('standby_wifi',True)))
-        hint='图片等比铺满 · 番茄钟运行中保持唤醒'
+        row(4,'Auto sleep','Off' if idle==0 else f'{idle} min')
+        row(5,'Disconnect on sleep','',bool(settings.get('standby_wifi',True)))
+        hint='Photos fill the screen · countdown stays awake'
     elif page=='network':
         wifi=wifi_status or {}
-        label=wifi.get('ssid') or ('已关闭' if wifi.get('enabled') is False else '未连接' if wifi.get('enabled') else '读取中')
+        label=wifi.get('ssid') or ('Off' if wifi.get('enabled') is False else 'Disconnected' if wifi.get('enabled') else 'Reading')
         row(0,'Wi-Fi',label)
-        row(1,'手机连接','扫码管理')
-        row(2,'天气城市',config.get('city') or (state.get('location') or {}).get('name') or '自动定位')
-        row(3,'天气刷新',f"{settings.get('weather_interval',15)} 分钟")
-        d.text((48,528),'城市留空，使用网络定位。',font=font(18),fill=75,anchor='lt')
-        d.text((48,566),'切换 Wi-Fi 后请重新扫码连接手机。',font=font(18),fill=75,anchor='lt')
-        hint='设备休眠时暂停联网，唤醒后恢复'
+        row(1,'Connect phone','Scan to manage')
+        row(2,'Weather city',config.get('city') or (state.get('location') or {}).get('name') or 'Auto location')
+        row(3,'Weather refresh',f"{settings.get('weather_interval',15)} min")
+        row(4,'Temperature unit','°'+settings.get('temperature_unit','C'))
+        d.text((48,610),'Scan again after changing Wi-Fi.',font=font(18),fill=75,anchor='lt')
+        hint='Networking pauses during sleep.'
     else:
-        row(0,'中间模块',modules.TITLES.get(modules.selected(config),'AI 金融资讯'))
-        row(1,'模块刷新',f"{settings.get('module_interval',30)} 分钟")
-        row(2,'华尔街见闻','',bool(settings.get('news_wallstreetcn',True)))
-        row(3,'东方财富','',bool(settings.get('news_eastmoney',True)))
-        row(4,'模块图片',photo_name('panel_photo'))
-        row(5,'账户与上传','手机管理')
-        hint='金融资讯每小时更新 · Codex 由电脑同步'
+        row(0,'Content module',modules.TITLES.get(modules.selected(config),'AI & finance'))
+        row(1,'Module refresh',f"{settings.get('module_interval',30)} min")
+        row(2,'WallstreetCN','',bool(settings.get('news_wallstreetcn',True)))
+        row(3,'Eastmoney','',bool(settings.get('news_eastmoney',True)))
+        row(4,'Module photo',photo_name('panel_photo'))
+        row(5,'Accounts & uploads','Phone manager')
+        hint='News updates hourly · Codex syncs from your Mac'
     d.text((300,679),hint,font=font(15),fill=80,anchor='mt')
     if not power_available:
-        d.text((300,705),'电源键未识别时可轻触屏幕唤醒',font=font(13),fill=100,anchor='mt')
+        d.text((300,705),'Tap the screen if the power key is unavailable',font=font(13),fill=100,anchor='mt')
     icon_button(d,(30,728,202,777),'back')
     icon_button(d,SETTINGS_STANDBY,'standby')
     icon_button(d,(398,728,570,777),'phone')
@@ -1100,7 +1102,7 @@ def render_settings(config,state,wifi_status=None,power_available=True,page='con
 
 def render_photo_picker(photos,paths,config,target='panel',page=0,total=1,message=''):
     from PIL import ImageOps
-    image,d=section_frame('选择待机图片' if target=='standby' else '选择模块图片',message or '轻触图片使用 · 手机图标可扫码上传')
+    image,d=section_frame('Choose sleep photo' if target=='standby' else 'Choose module photo',message or 'Tap a photo · scan the phone icon to upload')
     selected=config['settings'].get('standby_photo' if target=='standby' else 'panel_photo')
     for item,box in zip(photos,PHOTO_BOXES):
         x,y,right,bottom=box; active=item['id']==selected
@@ -1110,13 +1112,13 @@ def render_photo_picker(photos,paths,config,target='panel',page=0,total=1,messag
                 thumb=ImageOps.contain(source.convert('L'),(240,192))
             image.paste(thumb,(x+(260-thumb.width)//2,y+8+(192-thumb.height)//2))
         except (OSError,KeyError):
-            d.text((x+130,y+90),'图片不可用',font=font(18),fill=70,anchor='mm')
+            d.text((x+130,y+90),'Photo unavailable',font=font(18),fill=70,anchor='mm')
         d.text((x+12,bottom-28),fit_text(d,item['name'],16,200),font=font(16),fill=0,anchor='lt')
         if active: action_icon(d,'check',right-22,bottom-20,20)
     if not photos:
         action_icon(d,'phone',300,280,64)
-        d.text((300,360),'还没有图片',font=font(26,True),fill=0,anchor='mt')
-        d.text((300,414),'点下方手机图标，扫码上传后回来选择',font=font(18),fill=70,anchor='mt')
+        d.text((300,360),'No photos yet',font=font(26,True),fill=0,anchor='mt')
+        d.text((300,414),'Scan the phone icon to upload, then return here',font=font(18),fill=70,anchor='mt')
     pager(d,page,total)
     icon_button(d,(30,728,202,777),'back')
     icon_button(d,(214,728,386,777),'phone')
@@ -1133,31 +1135,31 @@ def render_wifi(status,networks,busy=False,message=''):
     current_ssid=str(details.get('ssid') or details.get('current_ssid') or '')
     connected=bool(details.get('connected',bool(current_ssid)))
     address=str(details.get('ip') or details.get('address') or '')
-    image,d=section_frame('Wi-Fi 设置','查看连接状态 · 点扫描结果连接')
+    image,d=section_frame('Wi-Fi Settings','Tap a network to connect')
     if status is None or enabled is None:
-        status_label='Wi-Fi 状态未知'
+        status_label='Wi-Fi status unknown'
     elif not enabled:
-        status_label='Wi-Fi 已关闭'
+        status_label='Wi-Fi off'
     else:
-        status_label='Wi-Fi 已启用 · '+('已连接' if connected else '未连接')
+        status_label='Wi-Fi on · '+('Connected' if connected else 'Disconnected')
     d.text((30,120),status_label,font=font(21,True),fill=0,anchor='lt')
     if connected:
-        current_text='当前 SSID：'+(current_ssid or '已连接')+' · IP：'+(address or '--')
+        current_text='Current SSID: '+(current_ssid or 'Connected')+' · IP：'+(address or '--')
     else:
-        current_text='当前未连接 · IP --'
+        current_text='Disconnected · IP --'
     d.text((30,151),fit_text(d,current_text,16,540),font=font(16),fill=70,anchor='lt')
     notice=str(message or '')
-    if busy: notice=(notice+' · ' if notice else '')+'正在处理，请稍候…'
-    if not notice: notice='最多显示 5 个网络 · 开放网络无需密码'
+    if busy: notice=(notice+' · ' if notice else '')+'Working, please wait…'
+    if not notice: notice='Up to 5 networks · open networks need no password'
     d.text((30,177),fit_text(d,notice,14,540),font=font(14),fill=0 if message else 85,anchor='lt')
 
     network_list=list(networks or [])
     if not network_list:
-        d.text((48,221),'暂无扫描结果，点下方扫描。',font=font(20),fill=85,anchor='lt')
+        d.text((48,221),'No results. Tap scan below.',font=font(20),fill=85,anchor='lt')
     for i,raw in enumerate(network_list[:5]):
         network=raw if isinstance(raw,dict) else {'ssid':str(raw)}
         box=WIFI_LIST_BOXES[i]
-        ssid=str(network.get('ssid') or network.get('name') or '隐藏网络')
+        ssid=str(network.get('ssid') or network.get('name') or 'Hidden network')
         is_current=bool(network.get('connected',network.get('current',False))) or (connected and ssid==current_ssid)
         d.rounded_rectangle(box,radius=6,fill=232 if is_current else 255,outline=0 if is_current else 135,width=2)
         d.text((48,box[1]+10),fit_text(d,ssid,20,340,True),font=font(20,True),fill=0,anchor='lt')
@@ -1167,18 +1169,18 @@ def render_wifi(status,networks,busy=False,message=''):
             signal_label=f'{round(number)}%' if 0<=number<=100 else f'{round(number)} dBm'
         except (TypeError,ValueError,OverflowError):
             signal_label=str(signal or '--')
-        d.text((550,box[1]+13),'信号 '+signal_label,font=font(15,True),fill=65,anchor='rt')
+        d.text((550,box[1]+13),'Signal '+signal_label,font=font(15,True),fill=65,anchor='rt')
         security=network.get('security')
         encrypted=bool(network.get('encrypted',network.get('secure',security not in (None,'','open','Open','none','NONE'))))
-        d.text((48,box[1]+39),'已加密' if encrypted else '开放网络',font=font(14),fill=80,anchor='lt')
+        d.text((48,box[1]+39),'Secured' if encrypted else 'Open network',font=font(14),fill=80,anchor='lt')
         if is_current:
-            d.text((550,box[1]+39),'当前连接',font=font(14,True),fill=0,anchor='rt')
+            d.text((550,box[1]+39),'Connected',font=font(14,True),fill=0,anchor='rt')
 
     d.rounded_rectangle(WIFI_MANUAL,radius=6,outline=0,width=2)
     action_icon(d,'edit',60,610,25)
-    d.text((92,610),'手动输入 SSID',font=font(20,True),fill=0,anchor='lm')
+    d.text((92,610),'Enter SSID manually',font=font(20,True),fill=0,anchor='lm')
     action_icon(d,'next',544,610,18,85)
-    _draw_buttons(d,('返回','扫描','关闭WiFi' if enabled else '开启WiFi'))
+    _draw_buttons(d,('Back','Scan','Wi-Fi off' if enabled else 'Wi-Fi on'))
     return image
 
 def render_screensaver(config,state,current=None,power_available=True):
@@ -1187,7 +1189,7 @@ def render_screensaver(config,state,current=None,power_available=True):
     time_format=settings.get('time_format','24')
     image=Image.new('L',(600,800),255)
     d=ImageDraw.Draw(image)
-    d.text((30,29),f'{current.year}年{current.month}月',font=font(34,True),fill=0,anchor='lt')
+    d.text((30,29),current.strftime('%B %Y'),font=font(34,True),fill=0,anchor='lt')
     at=parsed_time(state.get('battery_at'))
     fresh=at is not None and 0<=(current-at).total_seconds()<120
     try: pct=max(0,min(100,int(state['battery']))) if fresh and state.get('battery') is not None else None
@@ -1201,15 +1203,15 @@ def render_screensaver(config,state,current=None,power_available=True):
     d.rectangle((bx+45,41,bx+48,51),fill=0)
     if pct:
         d.rectangle((bx+4,39,bx+4+round(35*pct/100),53),fill=0)
-    caption='充电中' if charging else '请充电' if pct is not None and pct<=15 else '电量' if pct is not None else '暂未读取'
+    caption='Charging' if charging else 'Low battery' if pct is not None and pct<=15 else 'Battery' if pct is not None else 'Unavailable'
     if charging: d.polygon([(bx+25,67),(bx+15,79),(bx+22,79),(bx+18,89),(bx+30,75),(bx+23,75)],fill=0)
     d.text((570,71),caption,font=font(16,True),fill=60,anchor='rt')
     lunar,festivals,term=calendar_labels(current.date())
-    date_label=f'今天 {current.day}日 · 星期'+ '一二三四五六日'[current.weekday()]
-    if lunar: date_label+=' · '+lunar
+    date_label=current.strftime('%A, %b %d')
+    # Lunar calculation remains available internally; the UI uses English dates.
     d.text((30,85),fit_text(d,date_label,16,385),font=font(16),fill=70,anchor='lt')
     d.line((30,116,570,116),fill=0,width=2)
-    for col,label in enumerate('一二三四五六日'):
+    for col,label in enumerate(WEEKDAYS):
         d.text((30+(col+0.5)*77,132),label,font=font(18,True),fill=0,anchor='mt')
     by_day={}
     events=all_events(config)
@@ -1228,31 +1230,31 @@ def render_screensaver(config,state,current=None,power_available=True):
                     d.text((x+71,y+7),'+'+str(len(entries)-1),font=font(10,True,True),fill=50,anchor='rt')
                 title=' '.join(str(entries[0].get('title','')).split())
                 d.text((x+39,y+42),fit_text(d,title,12,67),font=font(12),fill=0,anchor='mt')
-    d.text((30,559),'今日及以后',font=font(20,True),fill=0,anchor='lt')
+    d.text((30,559),'Today & upcoming',font=font(20,True),fill=0,anchor='lt')
     upcoming=[entry for entry in events if entry['date']>=current.date().isoformat()]
-    d.text((570,562),str(len(upcoming))+' 项',font=font(15),fill=85,anchor='rt')
+    d.text((570,562),str(len(upcoming))+' items',font=font(15),fill=85,anchor='rt')
     if not upcoming:
-        d.text((300,650),'暂无安排，享受今天',font=font(24),fill=85,anchor='mm')
+        d.text((300,650),'Nothing scheduled. Enjoy today.',font=font(24),fill=85,anchor='mm')
     for i,entry in enumerate(upcoming[:3]):
         y=598+i*47
         when=datetime.strptime(entry['date'],'%Y-%m-%d')
-        day_label='今天' if when.date()==current.date() else f'{when.month}/{when.day}'
+        day_label='Today' if when.date()==current.date() else f'{when.month}/{when.day}'
         d.text((30,y),day_label,font=font(18,True),fill=0,anchor='lt')
-        clock=event_time(entry.get('time'),time_format) if entry.get('time') else '全天'
+        clock=event_time(entry.get('time'),time_format) if entry.get('time') else 'All day'
         d.text((105,y+2),clock,font=font(15,True,True),fill=60,anchor='lt')
         title=' '.join(str(entry.get('title','')).split())
         d.text((215,y),fit_text(d,title,19,355,True),font=font(19,True),fill=0,anchor='lt')
         d.line((30,y+35,570,y+35),fill=210,width=1)
     d.line((30,748,570,748),fill=0,width=1)
-    hint=('电源键唤醒 · 电量为入眠时记录' if state.get('system_sleep') else
-          '电源键 / 轻触返回' if power_available else '轻触屏幕返回看板')
-    d.text((30,765),'省电日历',font=font(15),fill=75,anchor='lt')
+    hint=('Power to wake · battery recorded at sleep' if state.get('system_sleep') else
+          'Power / tap to return' if power_available else 'Tap to return to dashboard')
+    d.text((30,765),'Sleep calendar',font=font(15),fill=75,anchor='lt')
     d.text((570,765),hint,font=font(15),fill=75,anchor='rt')
     return image
 
 def render_module_picker(config):
     import modules
-    image,d=section_frame('选择模块','仅更换中间区域 · 更多设置请扫码')
+    image,d=section_frame('Choose module','Choose a module · scan for more settings')
     for index,(key,title,description,_) in enumerate(modules.CATALOG):
         y=120+index*90
         active=key==modules.selected(config)
@@ -1274,64 +1276,38 @@ def render_sleep_photo(path,system=False):
     except OSError: pass
     return image
 
-def dashboard_header(config, state, current=None):
+HEADER_DATE=(30,12,225,84)
+HEADER_CLOCK=(230,12,405,84)
+HEADER_COUNTDOWN=(420,22,570,74)
+
+
+def dashboard_header(config,state,current=None):
     current=current or now()
-    settings=config.get('settings') or {}
-    time_format=settings.get('time_format','24')
-    if time_format not in ('12','24'): time_format='24'
-    image=Image.new('L',(600,800),255)
-    d=ImageDraw.Draw(image)
-    def text(x,y,value,size=22,bold=False,fill=0,numeric=False):
-        d.text((x,y),str(value),font=font(size,bold,numeric),fill=fill,anchor='lt')
-    def rtext(x,y,value,size=22,bold=False,fill=0,numeric=False):
-        d.text((x,y),str(value),font=font(size,bold,numeric),fill=fill,anchor='rt')
-    def rule(y): d.line((30,y,570,y),fill=0,width=2)
-    batt=state.get('battery'); batt_at=state.get('battery_at')
-    try:
-        batt_fresh=batt is not None and batt_at and (current-datetime.fromisoformat(batt_at)).total_seconds()<1200
-    except (ValueError,TypeError):
-        batt_fresh=False
-    if batt_fresh:
-        pct=max(0,min(100,int(batt)))
+    image=Image.new('L',(600,800),255);d=ImageDraw.Draw(image)
+    time_format=(config.get('settings') or {}).get('time_format','24')
+    d.text((30,22),current.strftime('%a, %b %d').upper(),font=font(22,True),fill=0,anchor='lt')
+    d.text((30,55),str(current.year)+' · China',font=font(14),fill=75,anchor='lt')
+    clock=clock_text(current,time_format)
+    size=30 if time_format=='24' else 25
+    d.text((238,20),clock,font=font(size,True,True),fill=0,anchor='lt')
+    d.text((238,57),'World clocks',font=font(13),fill=70,anchor='lt')
+    d.rounded_rectangle(HEADER_COUNTDOWN,radius=7,outline=0,width=2)
+    timer=state.get('pomodoro') or {}; status=timer.get('state','idle')
+    label='Countdown'
+    if status in ('running','paused'): label=str(max(0,math.ceil(timer.get('remaining',0)/60)))+' min'+(' paused' if status=='paused' else ' left')
+    elif status=='done': label='Time is up'
+    d.text((495,48),fit_text(d,label,17,138,True),font=font(17,True),fill=0,anchor='mm')
+    battery=state.get('battery');at=parsed_time(state.get('battery_at'))
+    if battery is not None and at and 0<=(current-at).total_seconds()<1200:
         charging_at=parsed_time(state.get('charging_at'))
         charging=state.get('charging') is True and charging_at is not None and 0<=(current-charging_at).total_seconds()<120
-        face=font(16,True)
-        label=('充电中 ' if charging else '')+f'{pct}%'
-        tw=d.textlength(label,font=face)
-        d.text((570,25),label,font=face,fill=0,anchor='rt')
-        bx=round(570-tw-10-26); by=28
-        d.rectangle((bx,by,bx+22,by+12),outline=0,width=2)
-        d.rectangle((bx+24,by+3,bx+26,by+9),fill=0)
-        inner=round(18*pct/100)
-        if charging:
-            d.polygon([(bx+13,by+1),(bx+6,by+7),(bx+11,by+7),(bx+8,by+12),(bx+17,by+5),(bx+12,by+5)],fill=0)
-        elif inner>0: d.rectangle((bx+2,by+2,bx+2+inner,by+10),fill=0)
-    text(30,53,f'{current.month}月{current.day}日',42,True)
-    lunar_label,festivals,term=calendar_labels(current.date())
-    if lunar_label: text(30,105,lunar_label,17,fill=75)
-    labels=list(festivals)+([term] if term and term not in festivals else [])
-    annotation=' · '.join(labels)
-    if annotation:
-        lines=wrap_lines(annotation,16,136)
-        annotation_y=52 if len(lines)==1 else 30
-        for i,line in enumerate(lines[:2]):
-            value=fit_text(d,line,16,136)
-            d.text((303,annotation_y+i*20),value,font=font(16),fill=75,anchor='mt')
-    d.text((303,78),'星期'+'一二三四五六日'[current.weekday()],font=font(25,True),fill=0,anchor='mt')
-    main_clock=clock_text(current,time_format)
-    clock_size=48 if time_format=='12' else 54
-    while clock_size>46 and d.textlength(main_clock,font=font(clock_size,True,True))>190:
-        clock_size-=1
-    rtext(570,61,main_clock,clock_size,True,numeric=True)
-    timer=state.get('pomodoro') or {}
-    timer_state=timer.get('state','idle')
-    timer_hint={'idle':'点时间 · 番茄钟','done':'专注完成 · 点此查看','paused':'番茄钟已暂停'}.get(timer_state)
-    if timer_hint is None: timer_hint=f"专注中 · 剩余 {max(0,math.ceil(timer.get('remaining',0)/60))} 分钟"
-    rtext(570,115,timer_hint,12,fill=75)
-    rule(132)
+        d.text((570,3),('Charging ' if charging else '')+str(max(0,min(100,int(battery))))+'%',font=font(12),fill=75,anchor='rt')
+    d.line((30,90,570,90),fill=0,width=2)
     return image
 
+
 def render_classic(config, state, current=None):
+    state=weather_in_unit(state,(config.get('settings') or {}).get('temperature_unit','C'))
     current=current or now()
     settings=config.get('settings') or {}
     time_format=settings.get('time_format','24')
@@ -1344,12 +1320,12 @@ def render_classic(config, state, current=None):
     def rule(y): d.line((30,y,570,y),fill=0,width=2)
     compact_weather(d,state,current)
     d.line((300,147,300,318),fill=180,width=1)
-    text(316,153,'待办事项',23,True)
+    text(316,153,'Tasks',23,True)
     action_icon(d,'next',558,167,16,75)
     pending=todo_items(config,False)
     if not pending:
-        text(316,215,'暂无待办',23,True)
-        text(316,259,'点标题添加或查看',16,fill=80)
+        text(316,215,'No tasks yet',23,True)
+        text(316,259,'Tap to add or view tasks',16,fill=80)
     for i,item in enumerate(pending[:3]):
         y=192+i*43
         checkbox(d,318,y+7,26,False)
@@ -1357,14 +1333,14 @@ def render_classic(config, state, current=None):
         text(356,y+10,title,18)
         if i<2: d.line((356,y+41,570,y+41),fill=215,width=1)
     rule(330)
-    text(30,346,'AI 金融资讯',23,True)
-    news_sources=[label for key,label in (('news_wallstreetcn','华尔街见闻'),('news_eastmoney','东方财富')) if settings.get(key,True)]
+    text(30,346,'AI & finance',23,True)
+    news_sources=[label for key,label in (('news_wallstreetcn','WallstreetCN'),('news_eastmoney','Eastmoney')) if settings.get(key,True)]
     news=enabled_news(config,news_items(state.get('news')))
     news_at=parsed_time(state.get('news_at'))
     news_stale=bool(state.get('news_error')) or not news_at or (current-news_at).total_seconds()>7200
     if news_sources:
         if state.get('news_refreshing'):
-            rtext(570,352,'正在刷新…',14,fill=0)
+            rtext(570,352,'Refreshing…',14,fill=0)
         else: action_icon(d,'refresh',552,359,28)
     if news:
         for i,item in enumerate(news[:6]):
@@ -1373,19 +1349,19 @@ def render_classic(config, state, current=None):
             text(58,y,fit_text(d,item['name'],16,445),16)
             rtext(570,y+1,fmt_news_time(item.get('time'),current,time_format),13,fill=110,numeric=True)
     elif not news_sources:
-        text(30,400,'资讯获取已关闭',22,True)
-        text(30,438,'可在设置中重新开启',16,fill=80)
+        text(30,400,'News is off',22,True)
+        text(30,438,'Enable it in settings',16,fill=80)
     else:
-        text(30,400,'资讯正在连接',22,True)
-        text(30,438,'每小时自动更新，联网后显示。',16,fill=80)
+        text(30,400,'Connecting to news',22,True)
+        text(30,438,'Updates hourly when connected.',16,fill=80)
     rule(552)
-    text(30,560,'日程',22,True)
+    text(30,560,'Schedule',22,True)
     future=future_events(config,current)
-    rtext(538,566,f'{len(future)} 项',15,fill=75)
+    rtext(538,566,f'{len(future)} items',15,fill=75)
     action_icon(d,'next',558,574,16,75)
     if not future:
-        text(30,611,'暂时没有日程',24,True)
-        text(30,655,'点「日程」查看日历或添加。',18,fill=80)
+        text(30,611,'No events yet',24,True)
+        text(30,655,'Tap Schedule to view or add events.',18,fill=80)
     else:
         for i,event in enumerate(future[:5]):
             x=30+(i%2)*280; y=596+(i//2)*56
@@ -1395,28 +1371,28 @@ def render_classic(config, state, current=None):
     draw_main_icons(d)
     d.line((30,767,570,767),fill=140,width=1)
     stamp=current.strftime('%m-%d')+' '+clock_text(current,time_format)
-    text(30,779,f'画面更新 {stamp}',12,fill=70)
-    source_label=' · '.join(news_sources) if news_sources else '已关闭'
-    rtext(570,779,'天气 / Open-Meteo · 资讯 / '+source_label,12,fill=70)
+    text(30,779,f'Updated {stamp}',12,fill=70)
+    source_label=' · '.join(news_sources) if news_sources else 'Off'
+    rtext(570,779,'Weather / Open-Meteo · News / '+source_label,12,fill=70)
     panel=state.get('panel') or {'kind':'finance'}
     if panel['kind']!='finance':
         import modules
         modules.paint_panel(image,panel,current)
         d.rectangle((250,773,575,799),fill=255)
-        rtext(570,779,'天气 / Open-Meteo · '+panel.get('title',''),12,fill=70)
+        rtext(570,779,'Weather / Open-Meteo · '+panel.get('title',''),12,fill=70)
     else:
         action_icon(d,'settings',482,359,26)
     return image
 
 
-TODAY_WEATHER=(30,142,570,228)
-TODAY_AGENDA_HEADER=(30,236,570,278)
-TODAY_EVENT_TOP=282
-TODAY_EVENT_HEIGHT=52
+TODAY_WEATHER=(30,96,570,190)
+TODAY_AGENDA_HEADER=(30,198,570,238)
+TODAY_EVENT_TOP=240
+TODAY_EVENT_HEIGHT=58
 TODAY_EVENT_LIMIT=4
-TODAY_TODO_HEADER=(30,502,570,548)
-TODAY_TODO_TOP=550
-TODAY_TODO_HEIGHT=48
+TODAY_TODO_HEADER=(30,482,570,528)
+TODAY_TODO_TOP=530
+TODAY_TODO_HEIGHT=54
 
 
 def today_events(config,current):
@@ -1434,6 +1410,7 @@ def today_events(config,current):
 
 
 def render_today(config,state,current=None):
+    state=weather_in_unit(state,(config.get('settings') or {}).get('temperature_unit','C'))
     current=current or now()
     image=dashboard_header(config,state,current); d=ImageDraw.Draw(image)
     time_format=(config.get('settings') or {}).get('time_format','24')
@@ -1441,51 +1418,51 @@ def render_today(config,state,current=None):
         value=fit_text(d,str(value),size,width,bold) if width else str(value)
         d.text((x,y),value,font=font(size,bold),fill=fill,anchor='lt')
     weather=state.get('weather') or {}; c=weather.get('current') or {}
-    location=(state.get('location') or {}).get('name','天气')
+    location=(state.get('location') or {}).get('name','Weather')
     if c:
-        text(30,151,num(c.get('temperature_2m'),'°'),48,True)
-        icon(d,c.get('weather_code',-1),145,143,.72)
-        text(250,151,location+' · '+weather_name(c.get('weather_code')),23,True,width=320)
-        text(250,189,'体感 '+num(c.get('apparent_temperature'),'°')+'  湿度 '+num(c.get('relative_humidity_2m'),'%'),18,width=320)
+        text(30,109,num(c.get('temperature_2m'),'°'+state.get('temperature_unit','C')),48,True)
+        icon(d,c.get('weather_code',-1),145,101,.72)
+        text(250,109,location+' · '+weather_name(c.get('weather_code')),23,True,width=320)
+        text(250,147,'Feels like '+num(c.get('apparent_temperature'),'°'+state.get('temperature_unit','C'))+'  Humidity '+num(c.get('relative_humidity_2m'),'%'),18,width=320)
         at=parsed_time(state.get('weather_at'))
         stale=bool(state.get('error')) or not at or (current-at).total_seconds()>1800
-        text(30,207,'缓存天气 · 点此更新' if stale else '天气 · 点此看七天预报',13,fill=75,width=210)
+        text(30,165,'Cached weather · tap for details' if stale else 'Tap for the 7-day forecast',13,fill=75,width=210)
     else:
-        text(30,155,'天气连接中',26,True)
-        text(30,197,'点此查看天气详情',18,fill=75)
-    d.line((30,232,570,232),fill=0,width=2)
+        text(30,113,'Connecting to weather',26,True)
+        text(30,155,'Tap for weather details',18,fill=75)
+    d.line((30,194,570,194),fill=0,width=2)
     entries,total=today_events(config,current)
-    text(30,246,'今日会议 / 日程',27,True)
-    d.text((542,253),str(total)+' 项',font=font(17),fill=70,anchor='rt')
-    action_icon(d,'next',558,259,18)
+    text(30,208,"Today\'s meetings",27,True)
+    d.text((542,214),str(total)+' items',font=font(17),fill=70,anchor='rt')
+    action_icon(d,'next',558,220,18)
     if not entries:
-        text(30,320,'今天暂无日程',30,True)
-        text(30,365,'点标题查看今天，点日期打开月历',18,fill=75,width=540)
+        text(30,300,'No meetings today',30,True)
+        text(30,345,'Tap the heading for today, or the date for calendar',18,fill=75,width=540)
     for i,event in enumerate(entries):
         y=TODAY_EVENT_TOP+i*TODAY_EVENT_HEIGHT
         past=bool(event.get('time') and event['time']<current.strftime('%H:%M'))
         fill=90 if past else 0
         text(30,y+10,event_time(event.get('time'),time_format),20,True,fill,width=108)
         text(148,y+8,event.get('title',''),26,True,fill,width=422)
-        d.line((148,y+49,570,y+49),fill=215,width=1)
-    d.line((30,498,570,498),fill=0,width=2)
+        d.line((148,y+55,570,y+55),fill=215,width=1)
+    d.line((30,478,570,478),fill=0,width=2)
     pending=todo_items(config,False)
-    text(30,514,'优先待办',27,True)
-    d.text((542,521),str(len(pending))+' 项',font=font(17),fill=70,anchor='rt')
-    action_icon(d,'next',558,527,18)
+    text(30,494,'Priorities',27,True)
+    d.text((542,500),str(len(pending))+' items',font=font(17),fill=70,anchor='rt')
+    action_icon(d,'next',558,506,18)
     if not pending:
-        text(30,571,'暂无待办',27,True)
-        text(30,616,'点标题添加，完成后勾选',20,fill=75)
+        text(30,551,'No tasks yet',27,True)
+        text(30,596,'Tap to add a task; check it when done',20,fill=75)
     for i,item in enumerate(pending[:3]):
         y=TODAY_TODO_TOP+i*TODAY_TODO_HEIGHT
         checkbox(d,32,y+7,30,False)
         text(82,y+8,item['title'],26,width=488)
-        d.line((82,y+46,570,y+46),fill=215,width=1)
+        d.line((82,y+51,570,y+51),fill=215,width=1)
     draw_main_icons(d)
-    text(30,727,'今天，专注重要的事',16,fill=75,width=265)
+    text(30,727,'Focus on what matters',16,fill=75,width=265)
     d.line((30,767,570,767),fill=140,width=1)
-    text(30,779,'画面更新 '+clock_text(current,time_format),12,fill=70)
-    d.text((570,779),'天气 / Open-Meteo',font=font(12),fill=70,anchor='rt')
+    text(30,779,'Updated '+clock_text(current,time_format),12,fill=70)
+    d.text((570,779),'Weather / Open-Meteo',font=font(12),fill=70,anchor='rt')
     return image
 
 
@@ -1493,3 +1470,52 @@ def render(config,state,current=None):
     if (config.get('settings') or {}).get('dashboard_layout')=='today':
         return render_today(config,state,current)
     return render_classic(config,state,current)
+
+
+def weather_in_unit(state,unit='C'):
+    import copy
+    unit='F' if unit=='F' else 'C'
+    if state.get('temperature_unit','C')==unit: return dict(state,temperature_unit=unit)
+    result=copy.deepcopy(state);weather=result.get('weather') or {}
+    def convert(value):
+        if not isinstance(value,(int,float)) or isinstance(value,bool): return value
+        return value*9/5+32 if unit=='F' else (value-32)*5/9
+    current=weather.get('current') or {}
+    for key in ('temperature_2m','apparent_temperature'):
+        if key in current: current[key]=convert(current[key])
+    daily=weather.get('daily') or {}
+    for key in ('temperature_2m_min','temperature_2m_max'):
+        if isinstance(daily.get(key),list):daily[key]=[convert(v) for v in daily[key]]
+    result['temperature_unit']=unit
+    return result
+
+
+# IANA tzdata 2026f (public domain), four TZif records for offline world clocks.
+WORLD_TZIF={'America/New_York': 'c-rmOe{{`t9LMoHW*BRviLgX9!!|!!eyv)eHQeUM7MA9tHakP@9W_&$3Te)%)!|IVnaGb3=GSD@{A?VZelSEo=0hyW_^?7&_x5>ys=xZnpPkda=YAhMn?K#x^PQZUHNJ=EU$3CQKfKQW{qrp^+eguga9O<VXZ8MT9$E6<=W1!jDfwXLPkPyeb+SBmrCKrKfLR%quZnxFF~z>+dUcC8&FZQ-`omf=Ys$0q+REW(UD04&vgsbPJ}*jdSTsyFW)4!DruUT130+m`m@wHAag+L}-&NTfWK>z3<5E_ANNo@N)oicWtUf;dwfUsvD_y>~%<L%GsCO<~Xm(}K*SlxEWcDQG=)LJ<&8IP=bcJ`i><jIy_eZ74{%a%EfslAPaIBB|>~$lDI{qSuRGqGT{<Jw9|GhqvQelp^-=V*bEjGtIOZ4%ux#qZ@slV~9ly7%t=<llX<@;5ys;csdaw0!n=_0S3%z9Xz%8QX75<98WY0c%#$Y@=i5M_Ss)l8p_2sJ;oysXa!T{7pc9M(TqSDN!jx9FORQgdNPrMg&hNX+6=b*W&pT%NH&)n*sUFJq^vUz2j>$^(z9t1+o^t<zNfTWFkIZ!}t8zc$L$o$aT8Ki1d$vA>=6ZEb7(EB)HDz-I#HoYeKEYExf)Dp36)4TfqJ6n{b*cH6BQzR_A5H(RC}ubpp#&1<TOo-Iv}FV!JCGv%hTSvqvpOw;V$@w$0_hPip#Bf3Rag1KdMXC0OpX<GJas&9>KVp?^GRIMA;nA_?#QMX+VmNqAARNI5+rQNPCRrrQ4<n|>SRQnu{x#N|2szb^t({VzHzB6{Oxognd`tGn5CZh8c9pT#}k-;fCvTC_>KG#ckDW4-<E0a}JQI<q+x>v>I4VG^6TB+`tnWo3&>#Ao$qPb`IcPcibi@CQ)x$4z0#Pn|SjqY82(e$bNSof_sX!?Cyq~l61$bH*i*7p~DB@ZloQpaa+lm}<cP!A=|m;UMF)PR^A891Q78dzIw5~9ZHgvz-lG2}s=xM`9ZRMSxpUX(9Gj>aqR^ojE5mJTXuj8}#h2C89kF*5x5YBi#5b4gCwuafI(<+0e+>ajDSW>k2E9<}$98SN|9smm(O<5hF@m|3OfiSkK0Eq#F*TlA<_-pw*@&P4TORG~bT=~d|=xss6(qcUnzB{QPA%KSV|vVv+=*4l8HP<=#AEbMD0eR)YgozvDlQ&Oq3Q+!4WO7*j`+Dy(~pr?fGHqRwZ)6e-%NKWrUl~c7#a$Du9-0}}(+O<^mLeXq_@mQRio|h>vZ4Fm>X^Ar99gnIXQ18axfeq>f{72t@|F$BJ$M4^_Ga%6KFI(?v^v~1&rm1^28{$p&3>;uTBkX6S{R~ZJ-vaF0J(F)>3;p($R^PmZY$CFY$TlMTh-@UXlgL&gdx>l&vYW_uI_-WU8|t(>ifk#er^u!vyNYZpvaiU-B0Gz0EwZ=B<|4a`Y%j9E$Ob#@4kKIaw0n$fGP29aHY59tY&5dd$W|kJjchiu+sJk!`;Bb4)9yI3<xacj$fhH^?zG#E>^rjY$j&2MkL*3N`N-}&?e-)4k2C=30MY`a2S^i;E+B0{`hYY7=>*aWq!&mtkZvIDK>Fdd4M94Bv;^r1(iEgCNL!G;AdNvfgR}<e4bmK>J4kzw{vZu<+72NtLVAQW30;@me`MPxUbau}3uYUIbP8z|(krA{?u%x-g|y3Q`-L>jX*-6r4CxutG^A@t+mOB?jYB$zv<~SV(mbSlNc)ifAq_-2h_ujYdx$g<=_1lbq>o4=kxnA5M0$xd6X_<>PNbhmL!GvxNK2izr$|$gt|Dzk`ie9b=`7M(q_;?Ok?tbxMf!_080j$5VyEpf(qyE|NSl#9BaKEnjkFr+HPURP+eo{Sej^Qc+KwYFciNsKO?TR^BW*|ejx-+WJkolk_ek@R?j!9-`j6ZIPJ0I+w}8{$1ISI_w08k=8zA=qaw8yj0&*)L_X2V=Aa?_DJ0SN1azh|@1aeC_?LC3q6i$0rAh(6n-WSM?f!rC$t%2Md$jyP=9mws0+#kpdg4`j<E#mb3^?l_gaoW2CxlNq*K0$62<W50u735w)ZWiQj!T)cU8^2wG?H^+8Kj`Z18QmkgTUT%Q?$O<&y9NIVyfeeI', 'America/Los_Angeles': 'c-rmNdrZ}39LI4$6hYA^6D2}>QWHTyKvBGudD{UMQ9%+jyd*G8LxoVwkQQauj4zp&ZuDr@a%E`FW?6)`T&-CK&3TK+QkjYuw8TrCp7*2w^;dtk^_=~Fud{Q`f4`mgCu2r_Zi3H0PP^L|=d;`IyO!Ep<$KBI?L8r4o{ut{UcV~etqwD_y{{~)ozqtxYAu?1xOAHwZT(7))rdM?|E~PJ^+TzzUM0V*epwnS^X1q4MRKBKg8Y^;ResNok&}^w<dkQ;I^AW8YK(|hjm-nqnSf5}Ol^odd+MS(x8tg6+Fz^AR~%6ns?N*B#e3AH@`KX6a<5!2_*kyYdPn|9dsY4%`J7xGP%JI|Hmhr$r_1&BW$Jp%v-(D3uDW?RNB{LrvTEJ!(cbr?l+VUU?fXJU<+rSZZnL<b_|J(jZKniDyHSBAAnu$5tQlhh)%Oy(?MoeWal3SAs4^Xo98keE6{gdtRjTvWkF<KNLfx@ibeH9Y>dyQnx@*=n6_S#nyA2(px<?Myp}o@OuE0<o=9eg8&4bL{C%Q{`Z8y_n?=|VUqs82_>6qx^{`%f$zK~v-!MgYSqpDBh1%2Q6&sE=$A9X}jrHW{6GLb>0Dzg3u6Ln^;>R-LXMAwx_Oyyb=yK}Y-D0#xftsO1#d9Ub%!ag$4Q=|u_x0A$(Og%WEQHBI0>7?+sD(Q5X9(v=n8n*wY9)9dwHDY_Hxqr_G>Vfj>X5<@d)Pn`b&8V`iGCHl=jG6b6j2&RixUmam+~qp$iFr|Z>UQar-~}pW=LS8#X_A`o=1w#5(0oZ<vCd5TWTK?aTxuq-kCiDSvdq+CCF$YAO~$ll$++3WWG4P3nJ0(o={+y0>0gKItkya;V@s=kxPF(KS=OK*sotQn=k3$8DwnI-sr6>gs&z6qrp7#)w^Zf@Z#FreEXipqGkFoiCGSA4$q(ou`P-7s{8L_eY<-Sia4=jgEcWQft6Eh-W~5$J-k=r_?x2?x>{EpyO}Z#;iz@O4n&PAyDXu?jmW6JXWz`4F@|H4rva-rNbvRd6lvJ3fcPC3pcA;6hF-qF{`uX~`@%Qun&%M0fioQNRUhiAt>+kiJm-@7K?>oA?y7kG#)C`}=W9^l0uZQe4Im7+UeSL4;GyX*py!K@Kht(iuK<a=L0;vR23ZxcJTMVQcNI8&tAO%4xf|LZQ2~rfKDo9z7x*&x?Dua{;sSQ#bq&iMp9;7}_TOg!DNQsadAw@!}gp>)X6H+LoQb?(gS|P<ks)dvbsTWc(r>z)LGNfim(a=?mL)kdCZth9i!XcGIN{7@ADV}?<wt7hUoVI>Q0iCvjNC}Y|B1J^1h?EhjBT`7Dl1M3$S|Y_ns)>{nsV7oUq@qYkowlY(QIV=5Wku?W6c(v0Qd*?8NO6(sBIQNuixk*tD~y!bX={uW8L2W-W~9zYp^-`>rABIv6dS2FQf{Q)NWqbcBPDm*nj=L=s*aQ$sXJ15r1D7Vk=i50N2-sMAE`gG08YCC$Pzg18X$|{w5xzD1F{atLLe)FECsR_$YLO?fh-5I9>{_??TR2v;<RgmEQ-^v3bHK7x*!XKtPHX=$l4%_gRBm+JjnVW3xuo?vP4e1M#v&L?J6P5<h1LAEEKX*$WkF|g)A1bTF7!C>xC>BvSP@RIlZ_3uPmC=t{SpzPP=Z%!XYb%EFH3T$l@WZhyO2Mko_Xb{vbMaU~EEcTy$!Dd~AGdT+rW$&YgV', 'Asia/Shanghai': 'c-p1VKQBX39Eb5=seg^(#$Jx1+QDKF36WCLNNV9O3^l2AyGC){oP>$xZU#$h_XZ@=Rnx6S^<A8FGjX2t0-A_(bIxbI-^V|xRaa%`N!vSW@3gj0{ozSBE|cc%xT0HA-$ASUD($g5(+&&L+1N7O`z!sv^K3r$GV)n&n%-tpzQ(ITKRwX>?a<7=9ICn6W2~av`uzTNoH=i(h5Tu}Sh`V5GohDVK2zC2#mh~URIXF-MiN6lk&7OG7{!UCNT6l1eBeuQ*WM#v{69?lu_sz9=8=iWOk^rD*J&psvz>N2G9O8RWI$3NIglhs79@?+=HaJEgk(ZeA-RxbNH!!Lk`GDfv>B0<&j001*=J=v^$Su*xrP', 'Europe/Paris': 'c-rmNe{{`t9LMoHHk%pVqnT_>)(p*lZy{?mvt++;V_`O#AxmFN&WOgz5ptZjj-xa(%>0^B4b$fLuQ@TQBT-JuiGCe@I&$>mNZ;od=j8O4(;xlQ_nz<P@!dW5zq|W<xkpYajCK9vYI*18s=f0ZGRHoa=4WS>rInbnvk}(H`lZ&Y{ZE>A7XE3iF7IK=^Vgd-bNtNO$Tnu(%yd(cFxRXf6KYk4C72E2WoBbeS8J2^Y_sWVytVmCp4oCX+f*IvZ?+!aV5&ESnr-D-*7n!D%)1LGoA<0P*89Z^teR|3Ysa7{voq?lwJSE=s%_n1)!y1|?fz-A^}(n4rtY(&roLg9*;BjG>|LE_?R#sH+5fgN2TF>}!HK!%P)?>foa|*C=@o5`_E~O@<y2Y6&NnY_C<?!L;>ut-xhYT^*QUs+H{#`V)>ju#FZ|hjRNPKJ&g`cx>Uz8Uwgj1$72~wk>m8)^yi}EGiRxbvu5H}ywQa@#c_8k04G8@~+qL~d1Dl@Iz-xQ8{iSXC;3wtU;m}eIs^25QRn^jQ<!b4)SS4iET<Kg?EDwzyCtcFr652Oa9*#(qu;6g%>epVvy;3y%dc1b~CQQ4ZX{SAoc<UoIziLFqciMB=d5xU+p+-%s*XV++8k2iYVvB1eE~!r9hc1_dj;kawwnP$dmP)UnW!me)Sn2)8bnUYzMIQS+NBdUhX;NJueSCg@O)d-8eubghe_n5SVxX6%6a>kDuq&FHa#IF+9oMwbFD32jWf|1;fDCGEkf$!Klfl)SCH=%c%~-NnGON~T)|4rdz4%ofGGdVqEgG-G9xYOLdYV2Rn5n}fy6f;8(V7!5P;$<;(PyrAlaV`r(NSl7Wpuf}<ktKsV@j_{-m*r?&pRVyXMeBHChwAQxhJ$BWQB}Rs@6iE9Xg?->V$9K)QLBXbyC9&eeQx=CvP03MMtN~^9z!6O64$lVPc3{^Alw1kiJq}7$`5sbdqVQzsXDfE}0$`pwrFQQqt;%mYhB;Gp?S~ncFMn<;FUlwc?=8u3n|D%&5@PC8g@&)uieDy*z!Ic{lTJ?%CYe$G3&wfAw;?n#Ax!wNFo%tCe{8-2DyT`|R>}xq>@;1pMvnaPRv(r)Rib+4emmbr^@+mEzpaANJcWmxssg`}T47^6+rqM@nwl*W}}6r;wx|S#h+}g5(8B43ZfnHArrd<RIBW(u3p&Nf44DBt=M$kR&<USwhl;<OxX>k|`urNUo4%A=yIGh2#rK7?Lq0Wk}ADq&eDIL(+!i4M`l5IV5#R?vUgm*+bHY<PS+8l0hVeNDh%CI@(!8(um{{NhFd<B$Y@m9qnWy*+kOGmrXvoNT~CVU}qFbDUwqpsYq6lv?6&$5{qOONiC9FM?1Mlc9HZV`9%_pWEe>?l4B&vNS2W_BY8#=jbs{0HIi#2*^YL$k#r;ZMiP!>97#Enb0q0V){(R$c}EhDWFAR9l6xfij&}Bu^gG)5M<xK70b~l0IY1@>nFVATka<8R0+|V9Dv-HACIgubWI7z}`9LPb(Vh`xN{~50CIy)lWLl7UK_&*78DwgZxj`lenH^+$9PRl*CdkpAA!Le>IYK50nI&YJka<ET3YjTns*t%tCJUJ@WV(>~LMF`7o-t&~kU2vp4Vg7$+K_oeCJvc7Wa^N)LnaTIJ!JZj`9mhq(VjtM3LWh^L?#iLMPwS0c|;}>nMwSAD*yFV`r04t8N(+dGU6f=BBLWRVxloB&i5}b{k-)'}
+
+
+@lru_cache(maxsize=4)
+def world_zone(name):
+    import base64,io,zlib
+    from zoneinfo import ZoneInfo
+    return ZoneInfo.from_file(io.BytesIO(zlib.decompress(base64.b85decode(WORLD_TZIF[name]))),key=name)
+
+
+def world_times(current=None):
+    current=current or now()
+    return [(label,current.astimezone(world_zone(zone))) for label,zone in (
+        ('US East · New York','America/New_York'),('US West · Los Angeles','America/Los_Angeles'),
+        ('China · Nanjing','Asia/Shanghai'),('Europe · Paris / Berlin','Europe/Paris'))]
+
+
+def render_world_clock(current=None,time_format='24'):
+    image,d=section_frame('World clocks','Local dates · daylight saving adjusts automatically')
+    for i,(label,moment) in enumerate(world_times(current)):
+        y=134+i*133
+        d.text((30,y),label,font=font(24,True),fill=0,anchor='lt')
+        d.text((30,y+39),clock_text(moment,time_format),font=font(44,True,True),fill=0,anchor='lt')
+        d.text((570,y+45),moment.strftime('%a, %b %d'),font=font(18),fill=65,anchor='rt')
+        d.text((570,y+76),moment.tzname(),font=font(16,True),fill=65,anchor='rt')
+        d.line((30,y+113,570,y+113),fill=190,width=1)
+    _draw_buttons(d,('Back','',''))
+    return image

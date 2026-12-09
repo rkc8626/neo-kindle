@@ -86,13 +86,13 @@ class RepairTests(unittest.TestCase):
         with self.assertLogs('kindle',level='WARNING'):
             application=self.run_delete_sequence(True)
         self.assertEqual(application.store.read()['events'][0]['title'],'手机刚修改的内容')
-        self.assertIn('未删除',application.event_message)
+        self.assertIn('Not deleted',application.event_message)
     def test_confirmed_delete_uses_selected_event(self):
         application=self.run_delete_sequence()
         self.assertEqual(application.store.read()['events'],[])
     def test_news_click_uses_visible_snapshot(self):
         application=app.Application(self.root)
-        application.state['news']=[dict(name='屏幕上的标题',content='屏幕上的完整内容',source='华尔街见闻')]
+        application.state['news']=[dict(name='屏幕上的标题',content='屏幕上的完整内容',source='WallstreetCN')]
         application.frame(capture=True)
         application.state['news']=[dict(name='后台刚刷新的另一条')]
         actions=iter([('news',0),'quit'])

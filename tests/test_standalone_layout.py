@@ -55,7 +55,7 @@ class LayoutTests(unittest.TestCase):
         config=self.a.store.read()
         self.assertEqual(config['todos'][0]['title'],'手机已修改')
         self.assertFalse(any(e['done'] for e in config['todos']))
-        self.assertIn('更新',self.a.todo_message)
+        self.assertIn('changed',self.a.todo_message)
     def test_double_queued_completion_does_not_mark_next(self):
         self.draw(); action=self.a.tap_action(330,216)
         self.a.handle_action(action); self.draw()
@@ -136,7 +136,7 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(result[0],303); self.assertIn('/todos?',result[2]['Location'])
             html=req('GET',prefix+'/todos?device=kindle')[1].decode()
             self.assertIn('&lt;script&gt;',html); self.assertNotIn('<script>',html)
-            self.assertIn('返回看板',html)
+            self.assertIn('Dashboard',html)
             identity=self.a.store.read()['todos'][-1]['id']
             self.assertEqual(post('todo_state',1,id=identity,done='1')[0],303)
             self.assertEqual(post('todo_state',1,id=identity,done='0')[0],409)

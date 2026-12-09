@@ -8,7 +8,7 @@ import app,modules,renderer as ui
 from store import atomic_json
 
 TOPIC='城市图书馆开放夜间阅读'
-def item(name=TOPIC): return dict(name=name,content=name+'\n热度：12000',source='微博热搜',time=time.time())
+def item(name=TOPIC): return dict(name=name,content=name+'\n热度：12000',source='Weibo trends',time=time.time())
 def response(topic=TOPIC):
     return dict(code=0,data=dict(list=[dict(title='<em>'+topic+'</em>',intro='本周起，城市图书馆延长开放时间，为市民提供晚间自习、借阅和阅读活动。',url='https://news.sina.com.cn/example',media_show='城市日报',ctime=time.time()-3600)]))
 
@@ -72,17 +72,17 @@ class WeiboDetail(unittest.TestCase):
             started=time.monotonic(); self.a.handle_action(('news',0))
             self.assertLess(time.monotonic()-started,.5)
             self.assertTrue(entered.wait(1)); self.assertTrue(self.a.news_item['detail_loading'])
-            self.assertIn('正在加载',self.a.news_item['content']); release.set(); self.consume()
+            self.assertIn('Loading text',self.a.news_item['content']); release.set(); self.consume()
         self.assertFalse(self.a.news_item['detail_loading'])
-        self.assertIn('来源：城市日报',self.a.news_item['content'])
-        self.assertIn('非微博原文',self.a.news_item['content'])
+        self.assertIn('Source: 城市日报',self.a.news_item['content'])
+        self.assertIn('not the original Weibo post',self.a.news_item['content'])
         self.assertGreater(len(self.a.news_pages),1)
         self.assertEqual(self.a.frame().size,(600,800))
         self.a.handle_action('news_next'); self.assertEqual(self.a.news_page,1)
         self.a.handle_action('news_back'); self.assertEqual(self.a.mode,'dashboard')
 
     def test_late_response_never_replaces_another_article_or_wakes_standby(self):
-        old=item(); self.a.mode='news'; self.a.news_item=dict(name='金融快讯',source='华尔街见闻',content='原文')
+        old=item(); self.a.mode='news'; self.a.news_item=dict(name='金融快讯',source='WallstreetCN',content='原文')
         self.a.handle_action(('weibo_detail_result',0,dict(old,content='已加载')))
         self.assertEqual(self.a.news_item['content'],'原文')
         self.a.mode='screensaver'; self.a.standby.set(); self.a.redraw.clear()
@@ -95,7 +95,7 @@ class WeiboDetail(unittest.TestCase):
             self.a.open_weibo_detail(item()); self.assertFalse(self.a.news_item['detail_loading']); fetch.assert_not_called()
             self.assertEqual(self.a.tap_action(550,35),'weibo_detail_refresh')
             self.a.handle_action('weibo_detail_refresh'); self.consume()
-        self.assertIn('显示已保存摘要',self.a.news_item['content'])
+        self.assertIn('showing saved summary',self.a.news_item['content'])
         self.assertNotIn('private connection',self.a.news_item['content'])
         self.assertEqual(self.a.modules.weibo_detail(item()),saved)
 

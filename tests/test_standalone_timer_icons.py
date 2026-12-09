@@ -57,7 +57,7 @@ class TimerIconTests(unittest.TestCase):
 
     def test_icon_footers_retain_hit_targets_and_confirmation(self):
         for mode,buttons in (('agenda',('dashboard','editor','calendar')),
-                             ('weather',('dashboard','refresh_weather',None)),
+                             ('weather',('dashboard','refresh_weather',('setting_cycle','temperature_unit'))),
                              ('news_history',('dashboard',None,None))):
             self.a.handle_action(mode); self.a.frame(capture=True)
             for x,expected in zip((116,300,484),buttons):

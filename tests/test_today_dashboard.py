@@ -33,8 +33,8 @@ class TodayDashboardTests(unittest.TestCase):
             with patch.object(app,'now',return_value=self.current):
                 a.frame(capture=True)
                 self.assertEqual(a.tap_action(100,180),'weather')
-                self.assertEqual(a.tap_action(100,250),('day','2026-12-09'))
-                action=a.tap_action(200,300);self.assertEqual(action,('event',0))
+                self.assertEqual(a.tap_action(100,215),('day','2026-12-09'))
+                action=a.tap_action(200,265);self.assertEqual(action,('event',0))
                 a.handle_action(action);self.assertEqual(a.event_item['time'],'10:00')
                 a.mode='dashboard';a.frame(capture=True)
                 a.handle_action(a.tap_action(45,568))

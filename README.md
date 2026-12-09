@@ -1,60 +1,62 @@
 # Neo Kindle
 
-Kindle Paperwhite 3 桌面看板：天气、日程、待办、自选模块，以及从 Mac 苹果日历自动同步。
+An English desktop dashboard for Kindle Paperwhite 3: today's meetings, priorities, weather, a countdown timer, and four world clocks. Apple Calendar syncs from your Mac.
 
-基于 [fangheihei-137/kindle-desk](https://github.com/fangheihei-137/kindle-desk) 修改，保留上游 Git 历史、MIT 许可与第三方资源声明。[上游说明](README.upstream.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+Based on [fangheihei-137/kindle-desk](https://github.com/fangheihei-137/kindle-desk), preserving upstream history, MIT licensing, and third-party notices. [Upstream README](README.upstream.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-## 当前运行版本
+## Current build
 
-- Kindle Paperwhite 3（第七代），固件 5.16.2.1.1，1072 × 1448。
-- Kindle Python 3.9.8 + Pillow 9，已越狱并有 shell 启动器。
-- 保留上游 600 × 800 逻辑布局，输出缩放到面板大小；触摸坐标归一化。
-- 已实机确认启动、天气、触摸、无线更新、苹果日历导入后的屏幕刷新。
-- 构建标识：`2.0.0-pw3-today-1`。
-- 已部署代码标签：[`deployed-today-2026-12-09`](https://github.com/rkc8626/neo-kindle/tree/deployed-today-2026-12-09)。`main` 继续添加文档及后续改动。
+`2.0.0-pw3-english-worldclock-1` targets the jailbroken Paperwhite 3 (7th generation), firmware 5.16.2.1.1, with Kindle Python 3.9.8 and Pillow 9. A 600 × 800 logical canvas scales to the 1072 × 1448 panel, with matching touch coordinates.
 
-原始苹果日历部署基线仍保留为 `deployed-pw3-2026-12-09`。
+Previous deployment baselines remain available as `deployed-pw3-2026-12-09` and `deployed-today-2026-12-09`. Deployment tags identify versions confirmed running on the device.
 
-## 今日首页
+## Home and controls
 
-手机管理页 → 设置 → 首页布局 → **今日会议、天气和待办**。
+The compact header leaves more room for weather, today's meetings, and priorities. The Today layout hides news, shows up to four meetings and three tasks, and favors upcoming timed meetings. Tap the meeting heading for the full daily agenda.
 
-天气横排显示；会议与待办使用更大的文字；首页只显示今天的日程，优先安排定时会议。超过四条会议时优先显示接下来的会议，点击标题查看今天全部安排。资讯区在这个布局中隐藏，经典布局仍可切回。
+- Tap the **date** to open the calendar.
+- Tap the **time** for US East (New York), US West (Los Angeles), China, and Central Europe (Paris / Berlin). Bundled IANA timezone rules handle daylight saving and local dates offline.
+- Tap **Countdown** to start, pause, reset, or adjust the timer.
+- Tap **weather** for the forecast; the bottom-right **°C / °F** button switches units. The choice also applies to home temperatures and feels-like temperatures.
+- Open the **phone icon** to manage the dashboard from a phone or Mac on the same Wi-Fi.
 
-![今日首页，使用虚构示例数据](docs/images/today-dashboard-demo.png)
+The configured device uses **Nanjing** weather. Choose a city in the phone manager's settings. All interface labels are English; personal calendar titles, notes, and tasks retain their original text.
 
-## 从哪里调整
+![English home with fictional sample data](docs/images/english-home-demo.png)
+![Four world clocks with fictional sample time](docs/images/world-clock-demo.png)
 
-先看 **[配置与定制指南](docs/CUSTOMIZE.md)**。
+## Customize
 
-| 要改什么 | 入口 |
+See the **[configuration guide](docs/CUSTOMIZE.md)**.
+
+| Change | Location |
 | --- | --- |
-| 天气城市、时间制、全刷、待机、自选模块 | Kindle 手机图标 → 扫码 → 网页设置 |
-| 日程和待办 | 同一网页；苹果日历导入的事件请在苹果日历修改 |
-| 布局、字号、区域条数 | `kindle-standalone/renderer.py` |
-| 点击区域和页面切换 | `kindle-standalone/app.py` 的 `tap_action()` |
-| 设置项与存储 | `kindle-standalone/store.py` |
-| 手机 / Mac 网页 | `kindle-standalone/phone.py`、`pages.py` |
-| 天气、资讯和模块 | `app.py`、`modules.py` |
-| 苹果日历映射与同步 | `macos/calendar-sync/sync.py` |
+| City, temperature units, time format, refresh, standby | Phone manager → Settings |
+| Local events and tasks | Phone manager; edit imported events in Apple Calendar |
+| Layout, fonts, row counts | `kindle-standalone/renderer.py` |
+| Touch targets and navigation | `kindle-standalone/app.py`, `tap_action()` |
+| Settings and persistence | `kindle-standalone/store.py` |
+| Phone / Mac web interface | `kindle-standalone/phone.py`, `pages.py` |
+| Weather, news, optional modules | `app.py`, `modules.py` |
+| Apple Calendar mapping and sync | `macos/calendar-sync/sync.py` |
 
-## 苹果日历同步
+## Apple Calendar sync
 
 ```text
-iPhone / Mac 苹果日历
-    → Mac 上已授权的 Desk Buddy EventKit 组件
-    → Mac 本地缓存
-    → 本仓库同步程序（每 60 秒）
+iPhone / Mac Apple Calendar
+    → authorized Desk Buddy EventKit component on the Mac
+    → local Mac cache
+    → this repository's sync script (every 60 seconds)
     → Kindle Desk
 ```
 
-单向同步，读取 Mac 苹果日历中可见的账户。Mac 需要唤醒、登录，并与 Kindle 在同一局域网。手机改动先由日历账户同步到 Mac，再发往 Kindle。Mac 关闭时 Kindle 保留已有日程，天气仍可自行更新。
+Sync is one-way and reads accounts visible in Apple Calendar on the Mac. The Mac must be awake, logged in, and on the same LAN as the Kindle. Phone changes first sync through the calendar account to the Mac. When the Mac is off, the Kindle keeps previously synced events and can refresh weather independently.
 
-当前时区为 `Asia/Shanghai`。重复事件由 EventKit 展开；全天和跨天事件按日显示；同步只替换 `source=apple-mac` 的事件，保留本地日程和待办。导入的会议请在苹果日历修改或取消，Kindle 管理页不回写苹果日历。
+Calendar dates use `Asia/Shanghai`. EventKit expands recurring events; all-day and multi-day events are split by day. Sync replaces only events with `source=apple-mac`, preserving local events and tasks. Edit or cancel imported meetings in Apple Calendar; the Kindle manager does not write back.
 
-详见 **[Mac 日历同步](macos/calendar-sync/README.md)**。仓库没有打包 Desk Buddy、Python 二进制、越狱工具或设备凭据。
+See **[Mac calendar sync](macos/calendar-sync/README.md)**. This repository does not bundle Desk Buddy, Python binaries, jailbreak tools, or device credentials.
 
-## 开发与部署
+## Develop and deploy
 
 ```sh
 python3 -m pip install -r requirements.txt
@@ -63,8 +65,8 @@ python3 -m unittest discover -s tests -q
 python3 -m unittest discover -s macos/calendar-sync -q
 ```
 
-电脑预览：`python3 kindle-standalone/app.py --preview`。生成的本地 `data/` 不会写到设备。
+Desktop preview: `python3 kindle-standalone/app.py --preview`. Its local `data/` is separate from the device.
 
-已有设备更新见 **[部署说明](docs/DEPLOY.md)**。首次安装仍参考 [安装指南](docs/INSTALL.md)，其中 KT2 分辨率说明属于上游；本分支默认适配 PW3。
+See **[deployment instructions](docs/DEPLOY.md)** for existing installations and [installation instructions](docs/INSTALL.md) for first-time setup. KT2 resolution references in upstream documentation do not describe this fork's default PW3 target.
 
-真实日程、待办、二维码凭据、个人设备地址及日志不在仓库里；忽略规则已覆盖私有配置和数据。提交前仍需检查 `git diff --cached`。
+Personal events, tasks, pairing credentials, device addresses, and logs are excluded from version control. Review `git diff --cached` before publishing.

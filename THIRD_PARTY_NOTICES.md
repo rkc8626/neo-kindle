@@ -20,3 +20,10 @@
 天气使用 Open-Meteo；资讯读取华尔街见闻，备用源为东方财富。资讯正文不包含在发行包内，属于原发布方；本应用仅在设备上缓存并标明来源。上游服务可能调整接口或使用条件。
 
 宣传图使用内置图像生成工具制作，并结合应用的虚构示例画面。图中设备场景为效果示意，不冒充实机摄影或 Amazon 官方宣传。
+
+
+## Offline world clocks
+
+The four embedded TZif records in `renderer.py` come from the public-domain [IANA time zone database](https://data.iana.org/time-zones/tz-link.html), version **2026f**. They were read from the local system zoneinfo distribution and compressed without changing their rules. Python `zoneinfo.ZoneInfo.from_file` reads them on Kindle, so no host tzdata installation or network lookup is required.
+
+Regenerate them with `python3 scripts/build_world_timezones.py /usr/share/zoneinfo --version 2026f`, using a directory that actually contains that tzdb version. Run `tests/test_english_world_clock.py` after updating. If governments change future time-zone rules, regenerate and deploy a newer database.

@@ -83,7 +83,7 @@ class WiFiManager:
         if (not isinstance(interface,str) or not interface or interface in ('.','..') or
                 interface.startswith('-') or '/' in interface or '\\' in interface or
                 any(ord(char)<32 or ord(char)==127 for char in interface)):
-            raise ValueError('网络接口名无效。')
+            raise ValueError('Invalid network interface.')
         self.interface=interface
         self.runner=_command if runner is None else runner
         self.sleep=sleep; self.monotonic=monotonic
@@ -93,13 +93,13 @@ class WiFiManager:
         return not self._default_runner or shutil.which(name) is not None
 
     def _require_tool(self,name):
-        if not self._has_tool(name): raise DeviceControlError('不支持：缺少 '+name+'。')
+        if not self._has_tool(name): raise DeviceControlError('Unavailable: missing '+name+'。')
 
     def _call(self,args,timeout=8):
         try: code,output=self.runner(list(args),timeout=timeout)
-        except FileNotFoundError: raise DeviceControlError('不支持：缺少 '+args[0]+'。') from None
-        except subprocess.TimeoutExpired: raise DeviceControlError(args[0]+' 执行超时。') from None
-        except Exception: raise DeviceControlError(args[0]+' 执行失败。') from None
+        except FileNotFoundError: raise DeviceControlError('Unavailable: missing '+args[0]+'。') from None
+        except subprocess.TimeoutExpired: raise DeviceControlError(args[0]+' timed out.') from None
+        except Exception: raise DeviceControlError(args[0]+' failed.') from None
         if isinstance(output,bytes): output=output.decode('utf-8',errors='replace')
         elif output is None: output=''
         elif not isinstance(output,str): output=str(output)
@@ -111,10 +111,10 @@ class WiFiManager:
 
     def _wpa_ok(self,args,action,secret=False):
         code,output=self._wpa(args)
-        if _missing(code): raise DeviceControlError('不支持：缺少 wpa_cli。')
+        if _missing(code): raise DeviceControlError('Unavailable: missing wpa_cli。')
         if code or _last_line(output).upper()!='OK':
             detail='' if secret else _detail(output)
-            raise DeviceControlError(action+'失败'+(('：'+detail) if detail else '。'))
+            raise DeviceControlError(action+'Failed'+(('：'+detail) if detail else '。'))
 
     def _read_flags(self):
         try:
@@ -144,7 +144,7 @@ class WiFiManager:
                 code,output=self._call(['lipc-set-prop','-i',service,prop,str(int(enabled))],3)
                 LOG.info('POWER_WIFI_COMMAND service=%s property=%s requested=%s code=%s detail=%s',
                          service,prop,int(enabled),code,_detail(output))
-                if code: raise DeviceControlError('Kindle 系统未能切换 Wi-Fi 开关（'+prop+'）。')
+                if code: raise DeviceControlError('Kindle could not toggle Wi-Fi ('+prop+'）。')
             # The firmware applies radio policy asynchronously. An immediate
             # stale read is not a failed switch and must not trigger rollback.
             deadline=self.monotonic()+6
@@ -156,7 +156,7 @@ class WiFiManager:
                 self.sleep(.25)
             if confirmed is None or any(value!=int(enabled) for value in confirmed.values()):
                 LOG.warning('POWER_WIFI_NOT_CONFIRMED requested=%s actual=%s',int(enabled),confirmed)
-                raise DeviceControlError('Kindle 系统尚未确认 Wi-Fi 开关状态，请稍后重试。')
+                raise DeviceControlError('Wi-Fi state not confirmed. Try again shortly.')
         except DeviceControlError as error:
             LOG.warning('POWER_WIFI_CHANGE_FAILED requested=%s detail=%s',int(enabled),error)
             # Restore both original switches after a partial failure. Never
@@ -175,26 +175,26 @@ class WiFiManager:
             enabled=all(radio.values())
             if not enabled:
                 return dict(available=True,enabled=False,connected=False,ssid=None,
-                            state='INTERFACE_DISABLED',address=None,message='WiFi 已关闭。')
+                            state='INTERFACE_DISABLED',address=None,message='Wi-Fi off.')
         wpa_available=self._has_tool('wpa_cli')
         available=wpa_available and (self._has_tool('ifconfig') or self._has_tool('ip'))
-        if not wpa_available: message='不支持：缺少 wpa_cli。'
-        elif not available: message='不支持：缺少 ifconfig 或 ip。'
+        if not wpa_available: message='Unavailable: missing wpa_cli。'
+        elif not available: message='Unavailable: missing ifconfig or ip.'
         if wpa_available:
             try: code,output=self._wpa(['status'],5)
             except DeviceControlError as error: message=str(error)
             else:
-                if _missing(code): available=False; message='不支持：缺少 wpa_cli。'
-                elif code: message='读取 WiFi 状态失败'+(('：'+_detail(output)) if _detail(output) else '。')
+                if _missing(code): available=False; message='Unavailable: missing wpa_cli。'
+                elif code: message='Could not read Wi-Fi status'+(('：'+_detail(output)) if _detail(output) else '。')
                 else: data=parse_wpa_status(output)
         state=data.get('wpa_state')
         if enabled is None and state=='INTERFACE_DISABLED': enabled=False
         connected=state=='COMPLETED'
         if not message:
-            if connected: message='WiFi 已连接。'
-            elif enabled is False: message='WiFi 已关闭。'
-            elif state is None: message='WiFi 状态未知。'
-            else: message='WiFi 已启用，未连接。'
+            if connected: message='Wi-Fi connected.'
+            elif enabled is False: message='Wi-Fi off.'
+            elif state is None: message='Wi-Fi status unknown.'
+            else: message='Wi-Fi on, disconnected.'
         return dict(available=available,enabled=enabled,connected=connected,
                     ssid=data.get('ssid') or None,state=state,address=data.get('ip_address') or None,
                     message=message)
@@ -204,49 +204,49 @@ class WiFiManager:
 
     def scan(self):
         self._require_tool('wpa_cli')
-        self._wpa_ok(['scan'],'扫描 WiFi')
+        self._wpa_ok(['scan'],'Scan WiFi')
         self.sleep(2)
         code,output=self._wpa(['scan_results'],10)
-        if _missing(code): raise DeviceControlError('不支持：缺少 wpa_cli。')
-        if code: raise DeviceControlError('读取 WiFi 扫描结果失败'+(('：'+_detail(output)) if _detail(output) else '。'))
+        if _missing(code): raise DeviceControlError('Unavailable: missing wpa_cli。')
+        if code: raise DeviceControlError('Could not read scan results'+(('：'+_detail(output)) if _detail(output) else '。'))
         current=self.status()
         return parse_scan_results(output,current)
 
     def _set_link(self,enabled):
-        action='启用网络接口' if enabled else '禁用网络接口'; state='up' if enabled else 'down'
+        action='Enable network interface' if enabled else 'Disable network interface'; state='up' if enabled else 'down'
         if self._has_tool('ifconfig'):
             code,output=self._call(['ifconfig',self.interface,state])
             if not _missing(code):
-                if code: raise DeviceControlError(action+'失败'+(('：'+_detail(output)) if _detail(output) else '。'))
+                if code: raise DeviceControlError(action+'Failed'+(('：'+_detail(output)) if _detail(output) else '。'))
                 return
         if self._has_tool('ip'):
             code,output=self._call(['ip','link','set','dev',self.interface,state])
-            if _missing(code): raise DeviceControlError('不支持：缺少 ifconfig 或 ip。')
-            if code: raise DeviceControlError(action+'失败'+(('：'+_detail(output)) if _detail(output) else '。'))
+            if _missing(code): raise DeviceControlError('Unavailable: missing ifconfig or ip.')
+            if code: raise DeviceControlError(action+'Failed'+(('：'+_detail(output)) if _detail(output) else '。'))
             return
-        raise DeviceControlError('不支持：缺少 ifconfig 或 ip。')
+        raise DeviceControlError('Unavailable: missing ifconfig or ip.')
 
     def set_enabled(self,enabled):
         if self._set_radio(enabled): return self.status()
         if enabled:
-            self._set_link(True); self._wpa_ok(['reconnect'],'启用 WiFi')
+            self._set_link(True); self._wpa_ok(['reconnect'],'Enable Wi-Fi')
         else:
-            try: self._wpa_ok(['disconnect'],'禁用 WiFi')
+            try: self._wpa_ok(['disconnect'],'Disable Wi-Fi')
             except DeviceControlError: pass
             self._set_link(False)
         LOG.info('POWER_WIFI backend=interface enabled=%s',int(enabled))
         return self.status()
 
     def _validate(self,ssid,password):
-        if not isinstance(ssid,str) or not ssid: raise DeviceControlError('SSID 不能为空。')
-        if any(ord(char)<32 or 127<=ord(char)<=159 for char in ssid): raise DeviceControlError('SSID 不能包含控制字符。')
+        if not isinstance(ssid,str) or not ssid: raise DeviceControlError('SSID cannot be empty.')
+        if any(ord(char)<32 or 127<=ord(char)<=159 for char in ssid): raise DeviceControlError('SSID cannot contain control characters.')
         try: size=len(ssid.encode('utf-8'))
-        except UnicodeEncodeError: raise DeviceControlError('SSID 编码无效。') from None
-        if size>32: raise DeviceControlError('SSID 的 UTF-8 编码不能超过 32 字节。')
+        except UnicodeEncodeError: raise DeviceControlError('Invalid SSID encoding.') from None
+        if size>32: raise DeviceControlError('SSID must be at most 32 UTF-8 bytes.')
         if password is None: password=''
-        if not isinstance(password,str): raise DeviceControlError('WiFi 密码格式无效。')
+        if not isinstance(password,str): raise DeviceControlError('Invalid Wi-Fi password format.')
         if password and not (8<=len(password)<=63 and all(0x20<=ord(char)<=0x7e for char in password)):
-            raise DeviceControlError('WiFi 密码须为 8–63 个可打印 ASCII 字符。')
+            raise DeviceControlError('Wi-Fi password must be 8–63 printable ASCII characters.')
         return password
 
     def _cleanup(self,network,saved):
@@ -259,8 +259,8 @@ class WiFiManager:
     def _dhcp(self):
         self._require_tool('udhcpc')
         code,output=self._call(['udhcpc','-i',self.interface,'-n','-q'],20)
-        if _missing(code): raise DeviceControlError('不支持：缺少 udhcpc。')
-        if code: raise DeviceControlError('已关联，但获取 IP 地址失败'+(('：'+_detail(output)) if _detail(output) else '。'))
+        if _missing(code): raise DeviceControlError('Unavailable: missing udhcpc。')
+        if code: raise DeviceControlError('Associated, but could not get an IP address'+(('：'+_detail(output)) if _detail(output) else '。'))
 
     def _wait_connection(self,ssid):
         deadline=self.monotonic()+30
@@ -271,30 +271,30 @@ class WiFiManager:
                 self._dhcp()
                 current=self.status()
                 if current['connected'] and current['ssid']==ssid: return current
-            if current['enabled'] is False: raise DeviceControlError('WiFi 已关闭，无法连接。')
+            if current['enabled'] is False: raise DeviceControlError('Wi-Fi is off. Cannot connect.')
             if self.monotonic()>=deadline: break
             self.sleep(1)
-        raise DeviceControlError('连接 WiFi 超时，请检查 SSID、密码或信号。')
+        raise DeviceControlError('Connection timed out. Check SSID, password and signal.')
 
     def connect(self,ssid,password):
         password=self._validate(ssid,password); self._require_tool('wpa_cli')
         network=None; saved=False
         try:
             code,output=self._wpa(['add_network'])
-            if _missing(code): raise DeviceControlError('不支持：缺少 wpa_cli。')
-            if code: raise DeviceControlError('创建 WiFi 网络配置失败'+(('：'+_detail(output)) if _detail(output) else '。'))
+            if _missing(code): raise DeviceControlError('Unavailable: missing wpa_cli。')
+            if code: raise DeviceControlError('Could not create Wi-Fi profile'+(('：'+_detail(output)) if _detail(output) else '。'))
             ids=[line.strip() for line in output.splitlines() if line.strip().isdigit()]
-            if not ids: raise DeviceControlError('创建 WiFi 网络配置失败。')
+            if not ids: raise DeviceControlError('Could not create Wi-Fi profile。')
             network=str(int(ids[-1]))
-            self._wpa_ok(['set_network',network,'ssid',_wpa_quote(ssid)],'设置 SSID')
+            self._wpa_ok(['set_network',network,'ssid',_wpa_quote(ssid)],'Set SSID')
             if password:
-                self._wpa_ok(['set_network',network,'psk',_wpa_quote(password)],'设置 WiFi 密码',True)
-                self._wpa_ok(['set_network',network,'key_mgmt','WPA-PSK'],'设置 WiFi 认证方式')
+                self._wpa_ok(['set_network',network,'psk',_wpa_quote(password)],'Set Wi-Fi password',True)
+                self._wpa_ok(['set_network',network,'key_mgmt','WPA-PSK'],'Set Wi-Fi authentication')
             else:
-                self._wpa_ok(['set_network',network,'key_mgmt','NONE'],'设置开放网络')
-            self._wpa_ok(['select_network',network],'选择 WiFi 网络')
-            self._wpa_ok(['enable_network',network],'启用 WiFi 网络')
-            self._wpa_ok(['save_config'],'保存 WiFi 配置')
+                self._wpa_ok(['set_network',network,'key_mgmt','NONE'],'Set open network')
+            self._wpa_ok(['select_network',network],'Select Wi-Fi network')
+            self._wpa_ok(['enable_network',network],'Enable Wi-Fi network')
+            self._wpa_ok(['save_config'],'Save Wi-Fi profile')
             saved=True
             return self._wait_connection(ssid)
         except DeviceControlError:
@@ -315,9 +315,9 @@ class PowerKeyListener:
         value=self.environ.get('KINDLE_POWER_KEY_CODE',str(KEY_POWER))
         try: code=int(str(value),0)
         except (TypeError,ValueError):
-            self.logger.warning('电源键键码无效，使用默认 KEY_POWER。'); return KEY_POWER
+            self.logger.warning('Invalid power key code; using KEY_POWER.'); return KEY_POWER
         if not 0<=code<=KEY_MAX:
-            self.logger.warning('电源键键码无效，使用默认 KEY_POWER。'); return KEY_POWER
+            self.logger.warning('Invalid power key code; using KEY_POWER.'); return KEY_POWER
         return code
 
     def _power_capable(self,fd):
@@ -334,9 +334,9 @@ class PowerKeyListener:
         if self.closed: return False
         if self.thread and self.thread.is_alive(): return True
         if self.stop_event.is_set():
-            self.logger.warning('停止事件已设置，电源键监听未启动。'); return False
+            self.logger.warning('Stopped; power key listener not started.'); return False
         if fcntl is None:
-            self.logger.warning('不支持：当前系统无法读取 Linux 输入设备。'); return False
+            self.logger.warning('Linux input devices unavailable on this system.'); return False
         self._close_fds(); self.stop.clear(); self.pressed=False; self.last_press=None
         configured=self.environ.get('KINDLE_POWER_KEY_DEVICE')
         paths=[configured] if configured else sorted(glob.glob('/dev/input/event*'))
@@ -346,17 +346,17 @@ class PowerKeyListener:
                 fd=os.open(path,os.O_RDONLY|getattr(os,'O_NONBLOCK',0)|getattr(os,'O_CLOEXEC',0))
                 if self._power_capable(fd): self.fds.append(fd); fd=None
             except OSError:
-                self.logger.warning('无法读取输入设备：'+str(path))
+                self.logger.warning('Cannot read input device: '+str(path))
             finally:
                 if fd is not None:
                     try: os.close(fd)
                     except OSError: pass
         if not self.fds:
-            self.logger.warning('未找到具有电源键能力的输入设备。'); return False
+            self.logger.warning('No power-key input device found.'); return False
         self.thread=threading.Thread(target=self._listen,name='kindle-power-key',daemon=True)
         try: self.thread.start()
         except RuntimeError:
-            self._close_fds(); self.thread=None; self.logger.warning('电源键监听线程启动失败。'); return False
+            self._close_fds(); self.thread=None; self.logger.warning('Power-key listener failed to start.'); return False
         return True
 
     def _drop_fd(self,fd):
@@ -369,7 +369,7 @@ class PowerKeyListener:
         while self.fds and not self.stop.is_set() and not self.stop_event.is_set():
             try: ready,unused,unused=select.select(list(self.fds),[],[],0.5)
             except (OSError,ValueError):
-                if not self.stop.is_set(): self.logger.warning('电源键输入监听中断。')
+                if not self.stop.is_set(): self.logger.warning('Power-key input interrupted.')
                 break
             for fd in ready:
                 try: chunk=os.read(fd,EVENT_STRUCT.size*32)
@@ -394,7 +394,7 @@ class PowerKeyListener:
         if self.last_press is not None and now-self.last_press<0.6: return False
         self.last_press=now
         try: self.callback()
-        except Exception: self.logger.warning('电源键回调执行失败。')
+        except Exception: self.logger.warning('Power-key callback failed.')
         return True
 
     def _close_fds(self):

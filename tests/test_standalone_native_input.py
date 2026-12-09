@@ -18,6 +18,7 @@ class NativeTests(unittest.TestCase):
     def key(self,value): self.a.handle_action(('form',('key',value)))
     def do(self,op,value=None): self.a.handle_action(('form',(op,value)))
     def type_zh(self,pinyin,word):
+        if self.a.form.language!='zh': self.key('language')
         for char in pinyin: self.key(char)
         candidate=next(c for c in self.a.form.candidates() if c[0]==word)
         self.do('candidate',candidate)
@@ -46,11 +47,11 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(self.a.store.read()['todos'][0]['note'],'明天')
         self.a.device.editor.assert_not_called()
     def test_pending_pinyin_cannot_save_or_switch_field(self):
-        self.a.handle_action('todo_editor')
+        self.a.handle_action('todo_editor'); self.key('language')
         for char in 'nihao': self.key(char)
         self.do('save'); self.assertEqual(self.a.store.read()['todos'],[])
         self.do('field','note'); self.assertEqual(self.a.form.field,'title')
-        self.assertIn('先',self.a.form.message)
+        self.assertIn('candidate',self.a.form.message)
     def test_cancel_requires_confirmation_for_dirty_draft(self):
         self.a.handle_action('todos'); self.a.handle_action('todo_editor')
         self.type_zh('nihao','你好')
@@ -73,7 +74,7 @@ class NativeTests(unittest.TestCase):
         self.do('save')
         self.assertEqual(self.a.mode,'form')
         self.assertEqual(self.a.form.values['title'],'开会')
-        self.assertIn('日期无效',self.a.form.message)
+        self.assertIn('Invalid date',self.a.form.message)
         self.assertFalse(self.a.store.read()['events'])
         self.do('quick','today'); self.do('save')
         self.assertEqual(len(self.a.store.read()['events']),1)
@@ -111,7 +112,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(self.a.store.read()['todos'],[])
     def test_candidate_prefix_pagination_and_dictionary_cache(self):
         self.assertIn(('你好',5),ni.pinyin_candidates('nihaozzz'))
-        f=ni.NativeForm('todo',0)
+        f=ni.NativeForm('todo',0); f.key('language')
         for c in 'shi': f.key(c)
         first=f.candidates()[:4]; f.action(('candidate_page',1))
         self.assertNotEqual(first,f.candidates()[4:8])
@@ -146,7 +147,7 @@ if __name__=='__main__':
         f.values.update(title='项目讨论',note='带上本周的工作笔记',time='09:30')
         f.cursor=len(f.values['title'])
         ni.render(f).save(out/'看板内新增日程.png')
-        f=ni.NativeForm('todo',0)
+        f=ni.NativeForm('todo',0); f.key('language')
         f.values['title']='整理'; f.cursor=2; f.composition='biji'
         ni.render(f).save(out/'看板内新增待办.png')
         print('NATIVE_PREVIEWS_OK')
