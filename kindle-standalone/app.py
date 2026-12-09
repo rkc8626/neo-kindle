@@ -13,12 +13,12 @@ import native_input
 import updater
 import modules
 import phone
-from device_control import WiFiManager, PowerKeyListener, KindlePower, FrameworkBridge, DeviceControlError
+from device_control import WiFiManager, PowerKeyListener, KindlePower, FrameworkBridge, DeviceControlError, KindleFrontlight
 
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0-pw3-refresh-1'
+BUILD='2.0.0-pw3-frontlight-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -333,6 +333,8 @@ class Application:
         self.last_activity=time.monotonic()
         self.standby_moment=None
         self.standby_restore_wifi=False
+        self.frontlight=KindleFrontlight(self.data/'frontlight.json') if native else None
+        self.light_message=''
         self.power=None
         self.power_available=False
         self.wifi=WiFiManager() if native else None
@@ -861,6 +863,21 @@ class Application:
         if minutes and time.monotonic()-self.last_activity>=minutes*60:
             self.enter_standby()
 
+    def light_view(self,refresh=False):
+        result=self.frontlight.view(refresh) if self.frontlight else dict(available=False,level=None,message='Frontlight controls require a Kindle.')
+        if self.light_message: result['message']=self.light_message
+        return result
+
+    def change_light(self,operation,value=None):
+        if self.standby.is_set(): raise DeviceControlError('Wake the Kindle first.')
+        if not self.frontlight: raise DeviceControlError('Frontlight controls require a Kindle.')
+        self.light_message=''
+        try:
+            result=self.frontlight.change(operation,value)
+            self.note_activity()
+            return result
+        finally: self.redraw.set()
+
     def tap_action(self,x,y):
         if self.drawing or self.updating or self.mode=='editor': return None
         mode=self.mode
@@ -986,6 +1003,8 @@ class Application:
             if 214<=x<386: return 'refresh_weather'
             if 398<=x<570: return ('setting_cycle','temperature_unit')
         elif mode=='settings':
+            if self.settings_page=='light' and ui.inside(x,y,ui.LIGHT_SLIDER):
+                return ('frontlight','set',str(max(0,min(24,round((x-60)/20)))))
             for box,action in ui.settings_hitboxes(self.settings_page):
                 if ui.inside(x,y,box): return action
             if 30<=x<202 and 728<=y<777: return 'dashboard'
@@ -1043,7 +1062,7 @@ class Application:
             return image
         if self.mode=='settings':
             status,_,_,_=self.wifi_view()
-            return ui.render_settings(config,state,status,power_available=self.power_available,page=self.settings_page,photos=self.modules.photos())
+            return ui.render_settings(config,state,status,power_available=self.power_available,page=self.settings_page,photos=self.modules.photos(),frontlight=self.light_view() if self.settings_page=='light' else None)
         if self.mode=='wifi':
             status,networks,busy,message=self.wifi_view()
             return ui.render_wifi(status,networks,busy,message)
@@ -1166,8 +1185,14 @@ class Application:
         if action=='module_picker':
             self.module_return='settings' if self.mode=='settings' else 'dashboard'
             self.mode='module_picker'; self.redraw.set(); return
+        if isinstance(action,tuple) and action[0]=='frontlight':
+            try: self.change_light(action[1],action[2] if len(action)>2 else None)
+            except (ValueError,DeviceControlError,OSError) as error: self.light_message=str(error)
+            self.redraw.set(); return
         if isinstance(action,tuple) and action[0]=='settings_tab':
             if action[1] in ui.SETTINGS_TABS: self.settings_page=action[1]
+            if self.settings_page=='light':
+                self.light_message=''; self.light_view(refresh=True)
             self.redraw.set(); return
         if isinstance(action,tuple) and action[0]=='photos':
             self.photo_target=action[1]; self.photo_page=0; self.photo_message=''
@@ -1585,6 +1610,8 @@ class Application:
                         key='reminders_sync' if path.endswith('/reminders-sync.json') else 'calendar_sync'
                         info=dict(revision=config['revision']); info[key]=config.get(key)
                         return self.reply(200,json.dumps(info).encode(),'application/json')
+                    if path==prefix+'/frontlight.json':
+                        return self.reply(200,json.dumps(app.light_view(refresh=True)).encode(),'application/json')
                     if path==prefix+'/power-diagnostics.json':
                         info=app.power.probe() if app.power else {'backend':'unavailable'}
                         info=dict(info,build=BUILD,mode=app.mode,protected=app.protected_mode())
@@ -1784,6 +1811,9 @@ class Application:
                     if not hmac.compare_digest(values.get('csrf','').encode(),app.csrf.encode()): return fail(403,'Page expired. Please reopen it.')
                     old=app.store.read(); action=values.get('action'); updates={}; target='/modules'; message='Saved. Your Kindle will update automatically.'
                     if action=='module': updates={k:values.get(k) for k in ('panel_module','module_interval')}
+                    elif action=='frontlight':
+                        result=app.change_light(values.get('operation','set'),values.get('level'))
+                        target='/settings'; message='Light off.' if result['level']==0 else 'Brightness: '+str(result['level'])+' / 24'
                     elif action=='settings':
                         updates={k:values.get(k) for k in ('time_format','weather_interval','full_refresh','idle_minutes','standby_wifi','sleep_display','news_wallstreetcn','news_eastmoney')}
                         if 'dashboard_layout' in values: updates['dashboard_layout']=values['dashboard_layout']

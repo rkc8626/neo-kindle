@@ -86,6 +86,15 @@ def settings_page(app,prefix,message=''):
     body+='<section class="card"><h2>Weather & time</h2>'+field('city','Weather city · empty for IP location',config.get('city',''),extra='maxlength="80" placeholder="Auto location"')+select('temperature_unit','Temperature unit',settings['temperature_unit'],[('C','Celsius (°C)'),('F','Fahrenheit (°F)')])+select('time_format','Time format',settings['time_format'],[('24','24 hour'),('12','12 hour')])+select('weather_interval','Weather refresh',settings['weather_interval'],[(15,'Every 15 min'),(30,'Every 30 min'),(60,'Hourly')])+'</section>'
     body+='<section class="card"><h2>E-ink & sleep</h2>'+select('full_refresh','Full refresh to clear ghosting',settings['full_refresh'],[(5,'Every 5 changes'),(10,'Every 10 changes'),(20,'Every 20 changes'),(50,'Every 50 changes')])+select('idle_minutes','Sleep after inactivity',settings['idle_minutes'],[(0,'OffAuto sleep'),(5,'5 min'),(15,'15 min'),(30,'30 min'),(60,'60 min')])+select('standby_wifi','Wi-Fi during sleep',int(settings['standby_wifi']),[(1,'Disconnect; restore on wake'),(0,'Keep current setting')])+select('sleep_display','Sleep screen',settings['sleep_display'],[('calendar','Calendar & events'),('photo','Selected photo')])+'<p class="muted">Countdown stays awake. The screen stays still in deep sleep and updates after waking.</p><a href="'+prefix+'/photos">Choose sleep photo</a></section>'
     body+='<section class="card"><h2>News sources</h2>'+select('news_wallstreetcn','WallstreetCN',int(settings['news_wallstreetcn']),[(1,'On'),(0,'Off')])+select('news_eastmoney','Eastmoney',int(settings['news_eastmoney']),[(1,'On'),(0,'Off')])+'</section><button type="submit">Save settings</button></form>'
+    light=app.light_view(refresh=True)
+    body+='<section class="card" id="light"><h2>Frontlight</h2>'
+    if light['available']:
+        body+=form(prefix,app.csrf,config['revision'],'frontlight')+pages.hidden('operation','set')
+        body+=field('level','Brightness · 0 (off) to 24',light['level'],'range','min="0" max="24" step="1"')
+        body+='<p><output id="light-value">'+str(light['level'])+'</output> / 24</p><button>Apply brightness</button></form>'
+        body+=form(prefix,app.csrf,config['revision'],'frontlight')+'<button class="secondary" name="operation" value="off">Turn off</button><button class="secondary" name="operation" value="on">Turn on</button></form><p class="muted">Turning on restores the last brightness. Changes apply on Kindle immediately.</p>'
+    else: body+='<p class="muted">'+e(light['message'])+'</p>'
+    body+='</section>'
     body+='<section class="card" id="wifi"><h2>Wi-Fi</h2><p>Current network · '+e(wifi.get('ssid') or 'Disconnected')+'</p><p class="muted">'+e(wifi_message or wifi.get('message') or '')+'</p>'
     if app.wifi:
         body+=form(prefix,app.csrf,config['revision'],'wifi_scan')+'<button class="secondary"'+(' disabled' if busy else '')+'>Scan networks</button><a class="button secondary" href="'+prefix+'/settings">Refresh status</a></form>'
@@ -116,6 +125,8 @@ def photos_page(app,prefix,message=''):
     return shell('Photo library · Kindle Desk',body,prefix,'modules',message)
 
 SCRIPT=r'''"use strict";
+const lightLevel=document.getElementById("level");
+if(lightLevel) lightLevel.addEventListener("input",()=>{document.getElementById("light-value").textContent=lightLevel.value;});
 const upload=document.getElementById('photo-upload');
 if(upload) upload.addEventListener('submit',async event=>{
  event.preventDefault(); const button=upload.querySelector('button');const status=document.getElementById('upload-status');

@@ -1038,9 +1038,13 @@ def render_weather(state,current=None,time_format='24',temperature_unit='C'):
     _draw_buttons(d,('Back','Refresh','°'+('C' if temperature_unit=='F' else 'F')))
     return image
 
-SETTINGS_TABS=('content','display','network')
+SETTINGS_TABS=('content','display','light','network')
 SETTINGS_ROWS=[(30,180+i*80,570,240+i*80) for i in range(6)]
-SETTINGS_TAB_BOXES=[(30+i*184,116,202+i*184,160) for i in range(3)]
+SETTINGS_TAB_BOXES=[(30+i*138,116,156+i*138,160) for i in range(4)]
+LIGHT_SLIDER=(48,350,552,410)
+LIGHT_LESS=(60,445,190,505)
+LIGHT_MORE=(410,445,540,505)
+LIGHT_TOGGLE=(215,445,385,505)
 SETTINGS_STANDBY=(214,728,386,777)
 PHOTO_BOXES=[(30+(i%2)*280,125+(i//2)*255,290+(i%2)*280,365+(i//2)*255) for i in range(4)]
 
@@ -1051,15 +1055,16 @@ def settings_hitboxes(page):
         'display':[('setting_cycle','time_format'),('setting_cycle','full_refresh'),('setting_cycle','sleep_display'),('photos','standby'),('setting_cycle','idle_minutes'),('setting','standby_wifi')],
         'network':['wifi','pair','city_editor',('setting_cycle','weather_interval'),('setting_cycle','temperature_unit')],
     }
-    return list(zip(SETTINGS_TAB_BOXES,[('settings_tab',key) for key in SETTINGS_TABS]))+list(zip(SETTINGS_ROWS,actions.get(page,actions['content'])))+[(SETTINGS_STANDBY,'standby'),((398,728,570,777),'pair')]
+    light=[(LIGHT_LESS,('frontlight','less')),(LIGHT_MORE,('frontlight','more')),(LIGHT_TOGGLE,('frontlight','toggle'))] if page=='light' else list(zip(SETTINGS_ROWS,actions.get(page,actions['content'])))
+    return list(zip(SETTINGS_TAB_BOXES,[('settings_tab',key) for key in SETTINGS_TABS]))+light+[(SETTINGS_STANDBY,'standby'),((398,728,570,777),'pair')]
 
 
-def render_settings(config,state,wifi_status=None,power_available=True,page='content',photos=None):
+def render_settings(config,state,wifi_status=None,power_available=True,page='content',photos=None,frontlight=None):
     import modules
     settings=config.get('settings') or {}
     image,d=section_frame('Settings','Tap a setting to change it')
     action_icon(d,'settings',540,45,30,90)
-    for key,label,box in zip(SETTINGS_TABS,('Content','Display','Network'),SETTINGS_TAB_BOXES):
+    for key,label,box in zip(SETTINGS_TABS,('Content','Display','Light','Network'),SETTINGS_TAB_BOXES):
         active=key==page
         d.rounded_rectangle(box,radius=6,fill=0 if active else 255,outline=0,width=2)
         d.text(((box[0]+box[2])//2,138),label,font=font(19,True),fill=255 if active else 0,anchor='mm')
@@ -1078,7 +1083,30 @@ def render_settings(config,state,wifi_status=None,power_available=True,page='con
     def photo_name(key):
         return next((item['name'] for item in photos or [] if item['id']==settings.get(key)),'Choose photo')
 
-    if page=='display':
+    if page=='light':
+        light=frontlight or {}; available=light.get('available',False)
+        level=light.get('level') if available else None
+        d.text((300,205),'Frontlight',font=font(26,True),fill=0,anchor='mt')
+        d.text((300,253),str(level) if available else '—',font=font(66,True),fill=0,anchor='mt')
+        d.text((300,325),'of 24' if available else 'Unavailable',font=font(18),fill=80,anchor='mt')
+        d.line((60,380,540,380),fill=120,width=4)
+        for tick in range(25):
+            x=60+tick*20
+            d.line((x,372,x,388),fill=100,width=1)
+        if available:
+            x=60+level*20; d.line((60,380,x,380),fill=0,width=6)
+            d.ellipse((x-12,368,x+12,392),fill=0)
+        d.text((60,416),'Off',font=font(16),fill=70,anchor='lm')
+        d.text((540,416),'Bright',font=font(16),fill=70,anchor='rm')
+        for box,label in [(LIGHT_LESS,'−'),(LIGHT_TOGGLE,'Turn off' if level else 'Turn on'),(LIGHT_MORE,'+')]:
+            d.rounded_rectangle(box,radius=7,outline=0 if available else 160,width=2)
+            d.text(((box[0]+box[2])//2,475),label,font=font(22,True),fill=0 if available else 160,anchor='mm')
+        d.text((300,555),'Tap the bar to set brightness.',font=font(19),fill=60,anchor='mt')
+        d.text((300,589),'Turning on restores your last level.',font=font(18),fill=60,anchor='mt')
+        message=light.get('message','')
+        if message: d.text((300,632),fit_text(d,message,16,540),font=font(16),fill=30,anchor='mt')
+        hint='Works offline · lower brightness saves battery'
+    elif page=='display':
         row(0,'Time format',str(settings.get('time_format','24'))+' hour')
         row(1,'Full refresh',f"Every {settings.get('full_refresh',10)} changes")
         row(2,'Sleep screen','Full-screen photo' if settings.get('sleep_display')=='photo' else 'Calendar & events')

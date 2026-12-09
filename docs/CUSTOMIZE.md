@@ -21,6 +21,12 @@ Tap the phone icon on the Kindle, then scan the QR code or open its address on a
 
 Upload and select images in the web manager. Changing `store.py` defaults only affects missing settings; existing choices are preserved. Never copy empty desktop preview data onto the device.
 
+## Frontlight
+
+On PW3, Settings → Light controls `com.lab126.powerd.flIntensity` (0–24). Tap the bar or ±; Turn off sets zero and Turn on restores the last positive level (8 if none was recorded). The app reads the system brightness and never overrides it on startup. The previous level is stored in `data/frontlight.json`. This controls light only, not display contrast or color temperature.
+
+The phone manager exposes the same controls under Settings → Frontlight, using authenticated CSRF-protected forms. Desktop preview and unsupported devices show an unavailable message. The phone requires the same LAN and an awake Kindle; local light controls need no network or Mac.
+
 ## Layout and interactions
 
 All drawing and touch targets use a 600 × 800 logical canvas before scaling to PW3's 1072 × 1448 panel.

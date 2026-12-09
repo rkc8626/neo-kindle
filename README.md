@@ -6,7 +6,7 @@ Based on [fangheihei-137/kindle-desk](https://github.com/fangheihei-137/kindle-d
 
 ## Current build
 
-`2.0.0-pw3-refresh-1` targets the jailbroken Paperwhite 3 (7th generation), firmware 5.16.2.1.1, with Kindle Python 3.9.8 and Pillow 9. A 600 × 800 logical canvas scales to the 1072 × 1448 panel, with matching touch coordinates.
+`2.0.0-pw3-frontlight-1` targets the jailbroken Paperwhite 3 (7th generation), firmware 5.16.2.1.1, with Kindle Python 3.9.8 and Pillow 9. A 600 × 800 logical canvas scales to the 1072 × 1448 panel, with matching touch coordinates.
 
 Previous deployment baselines remain available as `deployed-pw3-2026-12-09` and `deployed-today-2026-12-09`. Deployment tags identify versions confirmed running on the device.
 
@@ -19,6 +19,7 @@ The compact header leaves more room for weather, today's meetings, and prioritie
 - Tap **Countdown** to start, pause, reset, or adjust the timer.
 - Tap **weather** for the forecast; the bottom-right **°C / °F** button switches units. The choice also applies to home temperatures and feels-like temperatures.
 - Tap the bottom **refresh icon** to refresh weather immediately and request a calendar/reminders sync from the awake Mac. Background sync runs every 15 minutes. The footer reports whether Mac sync succeeded.
+- Open **Settings → Light** for a 0–24 frontlight control, ± buttons, and an on/off toggle. Turning on restores the last brightness; local controls work offline. The phone manager also has a Frontlight card.
 - Open the **phone icon** to manage the dashboard from a phone or Mac on the same Wi-Fi.
 
 The configured device uses **Nanjing** weather. Choose a city in the phone manager's settings. All interface labels are English; personal calendar titles, notes, and tasks retain their original text.

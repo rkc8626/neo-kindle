@@ -492,6 +492,66 @@ handle:close()
         self.unloaded=[]
 
 
+class KindleFrontlight:
+    """PW3 frontlight via powerd; never change brightness just by starting up."""
+    def __init__(self,path,runner=None):
+        import json
+        self.path=path; self.runner=runner or _command
+        self.lock=threading.RLock(); self.cached={}; self.checked=0
+        self.previous=8
+        try:
+            value=json.loads(path.read_text()).get('previous')
+            if type(value) is int and 1<=value<=24: self.previous=value
+        except (OSError,ValueError,TypeError,AttributeError): pass
+
+    def view(self,refresh=False):
+        with self.lock:
+            if not refresh and self.cached and time.monotonic()-self.checked<5:
+                return dict(self.cached)
+            try:
+                code,output=self.runner(['lipc-get-prop','-i','com.lab126.powerd','flIntensity'],timeout=3)
+                level=int(output.strip())
+                if code or not 0<=level<=24: raise ValueError()
+                self.cached=dict(available=True,level=level,message='')
+            except (OSError,ValueError,subprocess.TimeoutExpired):
+                self.cached=dict(available=False,level=None,message='Frontlight unavailable. Try reopening this page.')
+            self.checked=time.monotonic()
+            return dict(self.cached)
+
+    def change(self,operation,value=None):
+        from store import atomic_json
+        with self.lock:
+            current=self.view(refresh=True)
+            if not current['available']: raise DeviceControlError(current['message'])
+            level=current['level']
+            if operation=='set':
+                if not re.fullmatch(r'[0-9]{1,2}',str(value)): raise ValueError('Brightness must be 0–24.')
+                target=int(value)
+                if not 0<=target<=24: raise ValueError('Brightness must be 0–24.')
+            elif operation=='less': target=max(0,level-1)
+            elif operation=='more': target=min(24,level+1)
+            elif operation=='toggle': target=0 if level else self.previous
+            elif operation=='off': target=0
+            elif operation=='on': target=level or self.previous
+            else: raise ValueError('Unknown light action.')
+            # Remember the actual system level before turning off, including
+            # changes made in the stock reader. Keep it across app restarts.
+            if target==0 and level:
+                atomic_json(self.path,dict(previous=level))
+                self.previous=level
+            try:
+                code,_=self.runner(['lipc-set-prop','-i','com.lab126.powerd','flIntensity',str(target)],timeout=3)
+            except (OSError,subprocess.TimeoutExpired):
+                raise DeviceControlError('Could not change the frontlight. Try again.')
+            actual=self.view(refresh=True)
+            if code or not actual['available'] or actual['level']!=target:
+                raise DeviceControlError('Brightness was not confirmed. Try again.')
+            if target:
+                atomic_json(self.path,dict(previous=target))
+                self.previous=target
+            return actual
+
+
 class KindlePower:
     """Use powerd's state events on touch Kindles; evdev is only a fallback.
 

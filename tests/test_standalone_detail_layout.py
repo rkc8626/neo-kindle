@@ -83,7 +83,7 @@ class DetailLayout(unittest.TestCase):
         self.assertEqual(self.a.store.read()['settings']['panel_module'],'usage')
         while not self.a.requests.empty(): self.a.handle_action(self.a.requests.get_nowait())
         self.assertEqual(self.a.mode,'settings')
-        self.a.handle_action(self.a.tap_action(300,138)); self.assertEqual(self.a.settings_page,'display')
+        self.a.handle_action(self.a.tap_action(231,138)); self.assertEqual(self.a.settings_page,'display')
         self.a.handle_action(self.a.tap_action(400,210)); self.assertEqual(self.a.store.read()['settings']['time_format'],'12')
         self.a.handle_action(self.a.tap_action(400,370)); self.assertEqual(self.a.mode,'photo_picker')
         self.assertEqual(self.a.store.read()['settings']['sleep_display'],'calendar')
