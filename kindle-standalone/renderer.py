@@ -1274,7 +1274,7 @@ def render_sleep_photo(path,system=False):
     except OSError: pass
     return image
 
-def render(config, state, current=None):
+def dashboard_header(config, state, current=None):
     current=current or now()
     settings=config.get('settings') or {}
     time_format=settings.get('time_format','24')
@@ -1329,6 +1329,19 @@ def render(config, state, current=None):
     if timer_hint is None: timer_hint=f"专注中 · 剩余 {max(0,math.ceil(timer.get('remaining',0)/60))} 分钟"
     rtext(570,115,timer_hint,12,fill=75)
     rule(132)
+    return image
+
+def render_classic(config, state, current=None):
+    current=current or now()
+    settings=config.get('settings') or {}
+    time_format=settings.get('time_format','24')
+    image=dashboard_header(config,state,current)
+    d=ImageDraw.Draw(image)
+    def text(x,y,value,size=22,bold=False,fill=0,numeric=False):
+        d.text((x,y),str(value),font=font(size,bold,numeric),fill=fill,anchor='lt')
+    def rtext(x,y,value,size=22,bold=False,fill=0,numeric=False):
+        d.text((x,y),str(value),font=font(size,bold,numeric),fill=fill,anchor='rt')
+    def rule(y): d.line((30,y,570,y),fill=0,width=2)
     compact_weather(d,state,current)
     d.line((300,147,300,318),fill=180,width=1)
     text(316,153,'待办事项',23,True)
@@ -1394,3 +1407,89 @@ def render(config, state, current=None):
     else:
         action_icon(d,'settings',482,359,26)
     return image
+
+
+TODAY_WEATHER=(30,142,570,228)
+TODAY_AGENDA_HEADER=(30,236,570,278)
+TODAY_EVENT_TOP=282
+TODAY_EVENT_HEIGHT=52
+TODAY_EVENT_LIMIT=4
+TODAY_TODO_HEADER=(30,502,570,548)
+TODAY_TODO_TOP=550
+TODAY_TODO_HEIGHT=48
+
+
+def today_events(config,current):
+    """Only today's entries; show the next meetings first when space is tight."""
+    entries=[e for e in config.get('events',[]) if e.get('date')==current.date().isoformat()]
+    timed=sorted((e for e in entries if e.get('time')),key=lambda e:(e['time'],e['id']))
+    all_day=sorted((e for e in entries if not e.get('time')),key=lambda e:(e.get('title',''),e['id']))
+    if len(timed)>TODAY_EVENT_LIMIT:
+        upcoming=[e for e in timed if e['time']>=current.strftime('%H:%M')]
+        past=[e for e in timed if e['time']<current.strftime('%H:%M')]
+        chosen=upcoming[:TODAY_EVENT_LIMIT]
+        chosen=past[-(TODAY_EVENT_LIMIT-len(chosen)):]+chosen if len(chosen)<TODAY_EVENT_LIMIT else chosen
+    else: chosen=timed
+    return (chosen+all_day)[:TODAY_EVENT_LIMIT],len(entries)
+
+
+def render_today(config,state,current=None):
+    current=current or now()
+    image=dashboard_header(config,state,current); d=ImageDraw.Draw(image)
+    time_format=(config.get('settings') or {}).get('time_format','24')
+    def text(x,y,value,size=24,bold=False,fill=0,width=None):
+        value=fit_text(d,str(value),size,width,bold) if width else str(value)
+        d.text((x,y),value,font=font(size,bold),fill=fill,anchor='lt')
+    weather=state.get('weather') or {}; c=weather.get('current') or {}
+    location=(state.get('location') or {}).get('name','天气')
+    if c:
+        text(30,151,num(c.get('temperature_2m'),'°'),48,True)
+        icon(d,c.get('weather_code',-1),145,143,.72)
+        text(250,151,location+' · '+weather_name(c.get('weather_code')),23,True,width=320)
+        text(250,189,'体感 '+num(c.get('apparent_temperature'),'°')+'  湿度 '+num(c.get('relative_humidity_2m'),'%'),18,width=320)
+        at=parsed_time(state.get('weather_at'))
+        stale=bool(state.get('error')) or not at or (current-at).total_seconds()>1800
+        text(30,207,'缓存天气 · 点此更新' if stale else '天气 · 点此看七天预报',13,fill=75,width=210)
+    else:
+        text(30,155,'天气连接中',26,True)
+        text(30,197,'点此查看天气详情',18,fill=75)
+    d.line((30,232,570,232),fill=0,width=2)
+    entries,total=today_events(config,current)
+    text(30,246,'今日会议 / 日程',27,True)
+    d.text((542,253),str(total)+' 项',font=font(17),fill=70,anchor='rt')
+    action_icon(d,'next',558,259,18)
+    if not entries:
+        text(30,320,'今天暂无日程',30,True)
+        text(30,365,'点标题查看今天，点日期打开月历',18,fill=75,width=540)
+    for i,event in enumerate(entries):
+        y=TODAY_EVENT_TOP+i*TODAY_EVENT_HEIGHT
+        past=bool(event.get('time') and event['time']<current.strftime('%H:%M'))
+        fill=90 if past else 0
+        text(30,y+10,event_time(event.get('time'),time_format),20,True,fill,width=108)
+        text(148,y+8,event.get('title',''),26,True,fill,width=422)
+        d.line((148,y+49,570,y+49),fill=215,width=1)
+    d.line((30,498,570,498),fill=0,width=2)
+    pending=todo_items(config,False)
+    text(30,514,'优先待办',27,True)
+    d.text((542,521),str(len(pending))+' 项',font=font(17),fill=70,anchor='rt')
+    action_icon(d,'next',558,527,18)
+    if not pending:
+        text(30,571,'暂无待办',27,True)
+        text(30,616,'点标题添加，完成后勾选',20,fill=75)
+    for i,item in enumerate(pending[:3]):
+        y=TODAY_TODO_TOP+i*TODAY_TODO_HEIGHT
+        checkbox(d,32,y+7,30,False)
+        text(82,y+8,item['title'],26,width=488)
+        d.line((82,y+46,570,y+46),fill=215,width=1)
+    draw_main_icons(d)
+    text(30,727,'今天，专注重要的事',16,fill=75,width=265)
+    d.line((30,767,570,767),fill=140,width=1)
+    text(30,779,'画面更新 '+clock_text(current,time_format),12,fill=70)
+    d.text((570,779),'天气 / Open-Meteo',font=font(12),fill=70,anchor='rt')
+    return image
+
+
+def render(config,state,current=None):
+    if (config.get('settings') or {}).get('dashboard_layout')=='today':
+        return render_today(config,state,current)
+    return render_classic(config,state,current)

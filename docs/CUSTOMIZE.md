@@ -6,6 +6,7 @@
 
 | 设置 | 字段 | 允许值 |
 | --- | --- | --- |
+| 首页布局 | `settings.dashboard_layout` | `today` 今日会议 / 天气 / 待办；`classic` 经典资讯桌面 |
 | 天气城市 | 顶层 `city` | 城市名称；空值按网络出口估算 |
 | 时间制 | `settings.time_format` | `12`、`24` |
 | 空闲待机分钟 | `settings.idle_minutes` | 0、5、15、30、60 |
@@ -23,8 +24,10 @@
 
 逻辑坐标是 600 × 800，输出才缩放到 PW3 的 1072 × 1448。绘制和点击必须保持同一坐标体系。
 
-- `renderer.py: render()`：首页的时间、天气、模块、待办和日程。
-- `pending[:3]`、`future[:5]`：当前首页三条待办、五条日程；改条数时一起调整区域高度。
+- `renderer.py: render_today()`：今日首页；`render_classic()`：经典首页；`dashboard_header()`：共用日期和时钟。
+- 今日首页 `TODAY_EVENT_LIMIT=4`，待办三条；`TODAY_EVENT_TOP/HEIGHT` 和 `TODAY_TODO_TOP/HEIGHT` 由绘制和点击共用。经典首页仍为三条待办、五条日程。
+- `today_events()`：只选当天事件，定时会议优先于全天事项；会议很多时选接下来的会议，并用最近已开始的会议补足空位。已过开始时间的会议显示灰色，不表示已结束。
+- 为兼容旧配置，缺少 `dashboard_layout` 时仍使用经典首页；在手机设置中选 `today` 后持久保存。
 - `app.py: tap_action()`：点击区域；移动模块时也要调整它。
 - `native_input.py`：Kindle 输入键盘。
 - `phone.py`、`pages.py`：手机与 Mac 管理页面。

@@ -18,7 +18,7 @@ from device_control import WiFiManager, PowerKeyListener, KindlePower, Framework
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0-pw3-apple-calendar-1'
+BUILD='2.0.0-pw3-today-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -873,6 +873,19 @@ class Application:
             if ui.inside(x,y,ui.MAIN_PHONE): return 'pair'
             if ui.inside(x,y,ui.MAIN_SETTINGS): return 'settings'
             if ui.inside(x,y,ui.MAIN_EXIT): return 'quit'
+            if self.preferences().get('dashboard_layout')=='today':
+                if ui.inside(x,y,ui.TODAY_WEATHER): return 'weather'
+                if ui.inside(x,y,ui.TODAY_AGENDA_HEADER): return ('day',now().date().isoformat())
+                if 30<=x<570 and ui.TODAY_EVENT_TOP<=y<ui.TODAY_EVENT_TOP+ui.TODAY_EVENT_HEIGHT*ui.TODAY_EVENT_LIMIT:
+                    index=(y-ui.TODAY_EVENT_TOP)//ui.TODAY_EVENT_HEIGHT
+                    return ('event',index) if index<len(self.shown_events) else None
+                if ui.inside(x,y,ui.TODAY_TODO_HEADER): return 'todos'
+                if 30<=x<570 and ui.TODAY_TODO_TOP<=y<ui.TODAY_TODO_TOP+ui.TODAY_TODO_HEIGHT*3:
+                    index=(y-ui.TODAY_TODO_TOP)//ui.TODAY_TODO_HEIGHT
+                    if index<len(self.shown_todos):
+                        item=self.shown_todos[index]
+                        return ('todo_state',item['id'],'1',self.shown_revision) if x<76 else 'todos'
+                return None
             if 30<=x<290 and 142<=y<330: return 'weather'
             if 310<=x<570 and 142<=y<188: return 'todos'
             if 310<=x<570 and 192<=y<321:
@@ -1058,7 +1071,7 @@ class Application:
         if capture:
             feed=state['panel'].get('items',[])[:10 if state['panel']['kind']=='weibo' else 5] if state['panel']['kind'] in ('news','weibo') else news_items(state.get('news'))[:6]
             self.shown_news=copy.deepcopy(feed)
-            self.shown_events=copy.deepcopy(future_events(config,current)[:5])
+            self.shown_events=copy.deepcopy(ui.today_events(config,current)[0] if config['settings'].get('dashboard_layout')=='today' else future_events(config,current)[:5])
             self.shown_todos=copy.deepcopy(ui.todo_items(config,False)[:3])
             self.shown_revision=config['revision']
         return result
@@ -1714,6 +1727,7 @@ class Application:
                     if action=='module': updates={k:values.get(k) for k in ('panel_module','module_interval')}
                     elif action=='settings':
                         updates={k:values.get(k) for k in ('time_format','weather_interval','full_refresh','idle_minutes','standby_wifi','sleep_display','news_wallstreetcn','news_eastmoney')}
+                        if 'dashboard_layout' in values: updates['dashboard_layout']=values['dashboard_layout']
                         target='/settings'
                         if updates['sleep_display']=='photo' and not old['settings'].get('standby_photo'): raise ValueError('请先在图片库选一张待机图片。')
                     elif action=='photo_select':

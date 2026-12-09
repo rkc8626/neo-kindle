@@ -23,6 +23,7 @@ def disk_lock(path):
             else: fcntl.flock(handle.fileno(),fcntl.LOCK_UN)
 
 DEFAULT_SETTINGS={
+    'dashboard_layout':'classic',
     'time_format':'24',
     'news_wallstreetcn':True,
     'news_eastmoney':True,
@@ -38,6 +39,7 @@ DEFAULT_SETTINGS={
 }
 BOOLEAN_SETTINGS={'news_wallstreetcn','news_eastmoney','standby_wifi'}
 CHOICE_SETTINGS={
+    'dashboard_layout':('classic','today'),
     'time_format':('12','24'),
     'idle_minutes':(0,5,15,30,60),
     'weather_interval':(15,30,60),
