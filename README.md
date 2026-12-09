@@ -11,7 +11,9 @@ Kindle Paperwhite 3 桌面看板：天气、日程、待办、自选模块，以
 - 保留上游 600 × 800 逻辑布局，输出缩放到面板大小；触摸坐标归一化。
 - 已实机确认启动、天气、触摸、无线更新、苹果日历导入后的屏幕刷新。
 - 构建标识：`2.0.0-pw3-today-1`。
-- 已部署代码标签：[`deployed-pw3-2026-12-09`](https://github.com/rkc8626/neo-kindle/tree/deployed-pw3-2026-12-09)。`main` 继续添加文档及后续改动。
+- 已部署代码标签：[`deployed-today-2026-12-09`](https://github.com/rkc8626/neo-kindle/tree/deployed-today-2026-12-09)。`main` 继续添加文档及后续改动。
+
+原始苹果日历部署基线仍保留为 `deployed-pw3-2026-12-09`。
 
 ## 今日首页
 
