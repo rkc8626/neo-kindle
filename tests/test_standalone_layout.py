@@ -74,7 +74,7 @@ class LayoutTests(unittest.TestCase):
     def test_dashboard_regions_five_events_and_icons(self):
         self.draw()
         self.assertEqual(len(self.a.shown_events),5)
-        for point,action in [((150,210),'weather'),((430,165),'todos'),((90,570),'agenda'),((370,735),'pair'),((510,735),'quit')]:
+        for point,action in [((150,210),'weather'),((430,165),'todos'),((90,570),'agenda'),((407,735),'pair'),((541,735),'quit')]:
             self.assertEqual(self.a.tap_action(*point),action)
         self.assertIsNone(self.a.tap_action(20,740))
         self.assertNotEqual(self.a.tap_action(100,740),'editor')

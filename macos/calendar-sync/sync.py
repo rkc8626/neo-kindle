@@ -66,7 +66,7 @@ class Kindle:
             credentials=self.request('/manager-state.json')
             state=self.request('/'+kind+'-sync.json')
             try:
-                payload=dict(csrf=credentials['csrf'],revision=state['revision'],source_at=source_at)
+                payload=dict(csrf=credentials['csrf'],revision=state['revision'],source_at=source_at,refresh_port=8767)
                 payload['todos' if kind=='reminders' else 'events']=events
                 return self.request('/'+kind+'-sync',payload)
             except urllib.error.HTTPError as error:

@@ -1,6 +1,6 @@
 # Apple Reminders sync
 
-A read-only EventKit helper exports incomplete reminders from every visible Mac list. A Python login service pushes that snapshot to Kindle Priorities every 60 seconds. The Mac must be awake, logged in, and on the same LAN as the Kindle. iPhone edits first synchronize to the Mac through the account, usually iCloud.
+A read-only EventKit helper exports incomplete reminders from every visible Mac list. A Python login service pushes that snapshot to Kindle Priorities every 15 minutes. The Mac must be awake, logged in, and on the same LAN as the Kindle. iPhone edits first synchronize to the Mac through the account, usually iCloud.
 
 ## Install on a new Mac
 
@@ -57,3 +57,17 @@ Tests cover rename, completion/deletion by snapshot removal, unchanged snapshots
 python3 -m unittest discover -s tests -p 'test_reminders_sync.py' -q
 python3 -m unittest discover -s macos/calendar-sync -q
 ```
+
+## Manual refresh and 15-minute background sync
+
+After installing both bridges, run:
+
+```sh
+python3 macos/calendar-sync/install_refresh.py
+```
+
+This updates both login services to `StartInterval=900` and installs `local.kindle-desk.refresh`. The listener waits on LAN TCP port 8767 without periodic polling. It accepts only authenticated refresh requests using the existing private pairing token; browser-origin requests are rejected. The next successful calendar/reminders upload advertises this service to the Kindle using the Mac's observed LAN source address.
+
+Tap the bottom refresh arrow to update weather and trigger both Mac sync jobs immediately. The Mac must be awake; macOS firewall rules must allow the installed Python listener on your LAN. If the Mac is unreachable or a job fails, the Kindle shows an unavailable/incomplete message and preserves cached tasks. Clock display still advances each minute; network sync is every 15 minutes. A larger battery percentage above Countdown shows `+` when charging.
+
+Check the listener with `launchctl print "gui/$(id -u)/local.kindle-desk.refresh"`. Updating Mac scripts requires rerunning the installer; Kindle wireless updates do not update these Mac files.

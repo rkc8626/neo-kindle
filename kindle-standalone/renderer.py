@@ -841,21 +841,23 @@ def compact_weather(d,state,current):
         label='Tap for the forecast ›'
     d.text((30,305),label,font=font(14),fill=75,anchor='lt')
 
-MAIN_PHONE=(310,707,390,762)
-MAIN_SETTINGS=(400,707,480,762)
-MAIN_EXIT=(490,707,570,762)
+MAIN_REFRESH=(310,707,370,762)
+MAIN_PHONE=(377,707,437,762)
+MAIN_SETTINGS=(444,707,504,762)
+MAIN_EXIT=(511,707,571,762)
 
 def inside(x,y,box): return box[0]<=x<box[2] and box[1]<=y<box[3]
 
 def draw_main_icons(d):
-    for box in (MAIN_PHONE,MAIN_SETTINGS,MAIN_EXIT):
+    for box in (MAIN_REFRESH,MAIN_PHONE,MAIN_SETTINGS,MAIN_EXIT):
         d.rounded_rectangle(box,radius=8,outline=0,width=2)
-    d.rounded_rectangle((338,716,363,753),radius=4,outline=0,width=3)
-    d.line((346,747,355,747),fill=0,width=2)
-    action_icon(d,'settings',440,734.5,30)
-    d.line((523,717,510,717,510,752,523,752),fill=0,width=3)
-    d.line((524,734,552,734,543,725),fill=0,width=3)
-    d.line((552,734,543,743),fill=0,width=3)
+    action_icon(d,'refresh',340,734.5,30)
+    d.rounded_rectangle((395,716,420,753),radius=4,outline=0,width=3)
+    d.line((403,747,412,747),fill=0,width=2)
+    action_icon(d,'settings',474,734.5,30)
+    d.line((533,717,520,717,520,752,533,752),fill=0,width=3)
+    d.line((534,734,562,734,553,725),fill=0,width=3)
+    d.line((562,734,553,743),fill=0,width=3)
 
 def section_frame(title,subtitle=''):
     image=Image.new('L',(600,800),255); d=ImageDraw.Draw(image)
@@ -1300,8 +1302,8 @@ def dashboard_header(config,state,current=None):
     d.text((30,22),current.strftime('%a, %b %d').upper(),font=font(22,True),fill=0,anchor='lt')
     d.text((30,55),str(current.year)+' · China',font=font(14),fill=75,anchor='lt')
     clock=clock_text(current,time_format)
-    size=46 if time_format=='24' else 34
-    d.text((238,25),clock,font=font(size,True,True),fill=0,anchor='lt')
+    size=54 if time_format=='24' else 38
+    d.text((238,20),clock,font=font(size,True,True),fill=0,anchor='lt')
     d.rounded_rectangle(HEADER_COUNTDOWN,radius=7,outline=0,width=2)
     timer=state.get('pomodoro') or {}; status=timer.get('state','idle')
     label='Countdown'
@@ -1312,7 +1314,7 @@ def dashboard_header(config,state,current=None):
     if battery is not None and at and 0<=(current-at).total_seconds()<1200:
         charging_at=parsed_time(state.get('charging_at'))
         charging=state.get('charging') is True and charging_at is not None and 0<=(current-charging_at).total_seconds()<120
-        d.text((570,3),('Charging ' if charging else '')+str(max(0,min(100,int(battery))))+'%',font=font(12),fill=75,anchor='rt')
+        d.text((570,7),('+' if charging else '')+str(max(0,min(100,int(battery))))+'%',font=font(20,True),fill=0,anchor='rt')
     d.line((30,90,570,90),fill=0,width=2)
     return image
 
@@ -1382,7 +1384,7 @@ def render_classic(config, state, current=None):
     draw_main_icons(d)
     d.line((30,767,570,767),fill=140,width=1)
     stamp=current.strftime('%m-%d')+' '+clock_text(current,time_format)
-    text(30,779,f'Updated {stamp}',12,fill=70)
+    text(30,779,fit_text(d,state.get('refresh_message') or f'Updated {stamp}',12,265),12,fill=70)
     source_label=' · '.join(news_sources) if news_sources else 'Off'
     rtext(570,779,'Weather / Open-Meteo · News / '+source_label,12,fill=70)
     panel=state.get('panel') or {'kind':'finance'}
@@ -1470,7 +1472,7 @@ def render_today(config,state,current=None):
         text(82,y+8,item['title'],26,width=488)
         d.line((82,y+51,570,y+51),fill=215,width=1)
     draw_main_icons(d)
-    text(30,727,'Focus on what matters',16,fill=75,width=265)
+    text(30,727,state.get('refresh_message') or 'Focus on what matters',16,fill=75,width=265)
     d.line((30,767,570,767),fill=140,width=1)
     text(30,779,'Updated '+clock_text(current,time_format),12,fill=70)
     d.text((570,779),'Weather / Open-Meteo',font=font(12),fill=70,anchor='rt')

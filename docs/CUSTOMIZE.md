@@ -25,12 +25,13 @@ Upload and select images in the web manager. Changing `store.py` defaults only a
 
 All drawing and touch targets use a 600 × 800 logical canvas before scaling to PW3's 1072 × 1448 panel.
 
-- `renderer.py: dashboard_header()` is the compact shared header: date → calendar, time → world clocks, Countdown → timer. Shared `HEADER_*` bounds keep drawing and touch aligned.
+- `renderer.py: dashboard_header()` is the compact shared header: date → calendar, time → world clocks, Countdown → timer. Shared `HEADER_*` bounds keep drawing and touch aligned. The larger battery percentage uses a leading `+` while charging.
 - `render_today()` shows four meetings and three priorities. Shared `TODAY_*` constants control positions and row sizes. `render_classic()` retains the optional classic layout.
 - `today_events()` selects today's events and favors timed, upcoming meetings. Gray past-start meetings do not necessarily mean the meeting has ended.
 - `render_world_clock()` uses bundled IANA TZif records via Python `zoneinfo`, including automatic daylight saving. The screen refreshes each minute. Update the records with `scripts/build_world_timezones.py`; see the third-party notices for provenance.
 - `weather_in_unit()` converts a display copy of current, feels-like, and daily temperatures; the API/cache remain Celsius.
 - Countdown retains the existing internal `pomodoro` keys to preserve timer state. Its interface uses Countdown throughout.
+- `MAIN_REFRESH`, `MAIN_PHONE`, `MAIN_SETTINGS`, and `MAIN_EXIT` define the four aligned footer controls. The refresh action requests an immediate Mac sync and weather update.
 - `app.py: tap_action()` controls navigation. Keep its bounds aligned with renderer constants.
 - `native_input.py` defaults to the English keyboard, with optional Chinese input still available.
 - `phone.py` and `pages.py` render the phone / Mac manager; `modules.py` provides optional modules.
@@ -53,7 +54,7 @@ Edit imported events in Apple Calendar. Generic web edit controls do not provide
 
 ## Apple Reminders
 
-[The reminder bridge](../macos/calendar-sync/REMINDERS.md) imports incomplete tasks every minute. Change `reminders_sync.py: convert_reminders()` for source mapping and `store.py: sync_reminders()` for validation and ordering. `renderer.py: reminder_label()` formats list, priority, and due-date metadata. Keep imported tasks read-only unless a separately designed write-back mechanism is added.
+[The reminder bridge](../macos/calendar-sync/REMINDERS.md) imports incomplete tasks every 15 minutes. Change `reminders_sync.py: convert_reminders()` for source mapping and `store.py: sync_reminders()` for validation and ordering. `renderer.py: reminder_label()` formats list, priority, and due-date metadata. Keep imported tasks read-only unless a separately designed write-back mechanism is added.
 
 ## Trace changes
 

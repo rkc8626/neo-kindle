@@ -39,9 +39,9 @@ class TodayDashboardTests(unittest.TestCase):
                 a.mode='dashboard';a.frame(capture=True)
                 a.handle_action(a.tap_action(45,568))
                 self.assertTrue(a.store.read()['todos'][0]['done'])
-                self.assertEqual(a.tap_action(350,735),'pair')
-                self.assertEqual(a.tap_action(440,735),'settings')
-                self.assertEqual(a.tap_action(530,735),'quit')
+                self.assertEqual(a.tap_action(407,735),'pair')
+                self.assertEqual(a.tap_action(474,735),'settings')
+                self.assertEqual(a.tap_action(541,735),'quit')
     def test_empty_today_does_not_fill_with_tomorrow(self):
         self.config['events']=[dict(id='future',date='2026-12-10',time='08:00',title='Tomorrow')]
         self.assertEqual(ui.today_events(self.config,self.current),([],0))

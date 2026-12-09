@@ -18,7 +18,7 @@ from device_control import WiFiManager, PowerKeyListener, KindlePower, Framework
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0-pw3-reminders-1'
+BUILD='2.0.0-pw3-refresh-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -328,6 +328,7 @@ class Application:
         self.standby=threading.Event()
         self.redraw=threading.Event()
         self.requests=queue.Queue()
+        self.refresh_busy=False
         self.mode='dashboard'
         self.last_activity=time.monotonic()
         self.standby_moment=None
@@ -871,6 +872,7 @@ class Application:
             if ui.inside(x,y,ui.HEADER_DATE): return 'calendar_today'
             if ui.inside(x,y,ui.HEADER_CLOCK): return 'world_clock'
             if ui.inside(x,y,ui.HEADER_COUNTDOWN): return 'pomodoro'
+            if ui.inside(x,y,ui.MAIN_REFRESH): return 'refresh_all'
             if ui.inside(x,y,ui.MAIN_PHONE): return 'pair'
             if ui.inside(x,y,ui.MAIN_SETTINGS): return 'settings'
             if ui.inside(x,y,ui.MAIN_EXIT): return 'quit'
@@ -1081,7 +1083,44 @@ class Application:
             self.shown_revision=config['revision']
         return result
 
+    def remember_refresh_host(self,host,port):
+        import ipaddress
+        address=ipaddress.ip_address(host)
+        if port!=8767 or address.version!=4 or not any(address in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')): return
+        value=dict(host=host,port=port);path=self.data/'mac-refresh.json'
+        try: old=json.loads(path.read_text())
+        except (OSError,ValueError): old=None
+        if old!=value: atomic_json(path,value)
+
+    def start_manual_refresh(self):
+        if self.refresh_busy or self.standby.is_set(): return
+        self.refresh_busy=True
+        with self.lock: self.state.update(refresh_message='Refreshing…',weather_refreshing=True)
+        self.weather_wake.set(); self.redraw.set()
+        if self.device: self.update_battery()
+        def work():
+            message='Mac unavailable · try again'
+            try:
+                import ipaddress
+                config=json.loads((self.data/'mac-refresh.json').read_text());host=config['host'];address=ipaddress.ip_address(host)
+                if config['port']!=8767 or address.version!=4 or not any(address in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')): raise ValueError('Invalid Mac address')
+                request=urllib.request.Request('http://'+host+':8767/refresh',data=b'',headers={'X-Kindle-Token':self.token},method='POST')
+                opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(request,timeout=100) as response: result=json.load(response)
+                message='Calendar & tasks updated' if result.get('calendar') is True and result.get('reminders') is True else 'Sync incomplete · try again'
+            except urllib.error.HTTPError as error:
+                message='Sync already running' if error.code==409 else 'Sync incomplete · try again'
+            except (OSError,ValueError,KeyError,TypeError): pass
+            self.requests.put(('refresh_result',message))
+        threading.Thread(target=work,daemon=True).start()
+
     def handle_action(self,action):
+        if action=='refresh_all':
+            self.start_manual_refresh(); return
+        if isinstance(action,tuple) and action[0]=='refresh_result':
+            self.refresh_busy=False
+            with self.lock: self.state['refresh_message']=action[1]
+            self.redraw.set(); return
         if isinstance(action,tuple) and action[0]=='weibo_detail_result':
             if (not self.updating and self.mode=='news' and action[1]==self.detail_generation
                     and self.news_item and self.news_item.get('source')=='Weibo trends'
@@ -1560,7 +1599,7 @@ class Application:
                         config=app.store.read()
                         with app.lock:
                             status=dict(native=bool(app.device),mode=app.mode,revision=config['revision'],events=len(config['events']),todos=len(config['todos']),pending_todos=len(ui.todo_items(config,False)),weather_at=app.state.get('weather_at'),weather_error=app.state.get('error',''),news_at=app.state.get('news_at'),news_count=len(ui.enabled_news(config,news_items(app.state.get('news')))),news_error=app.state.get('news_error',''),python=sys.version.split()[0],build=BUILD)
-                            status.update(battery=app.state.get('battery'),charging=app.state.get('charging'),pomodoro=app.pomodoro.view(),settings=config['settings'],standby=app.standby.is_set(),power_key=app.power_available)
+                            status.update(refresh_busy=app.refresh_busy,refresh_message=app.state.get('refresh_message',''),battery=app.state.get('battery'),charging=app.state.get('charging'),pomodoro=app.pomodoro.view(),settings=config['settings'],standby=app.standby.is_set(),power_key=app.power_available)
                             status['panel']=app.modules.view(config)
                             status['power']=app.power.diagnostics() if app.power else {'backend':'unavailable'}
                         display=app.data/'status.json'
@@ -1667,6 +1706,10 @@ class Application:
                         if values.get('device')=='kindle': location+='?device=kindle'
                         self.reply(303,b'',location=location)
                         return
+                    if action=='refresh_all':
+                        if app.standby.is_set(): return self.reply(409,b'Wake the Kindle first','text/plain')
+                        app.requests.put('refresh_all')
+                        return self.reply(202,b'Refresh requested','text/plain')
                     if action=='display':
                         if app.standby.is_set(): return self.reply(409,pages.error_page('Dashboard is asleep. Tap the Kindle screen to wake it.',prefix))
                         self.reply(200,pages.layout('Dashboard','<h1>Returning to dashboard…</h1>'))
@@ -1705,6 +1748,8 @@ class Application:
                     sync=app.store.sync_reminders if reminders else app.store.sync_calendar
                     updated=sync(values.get('revision',-1),values.get('todos' if reminders else 'events'),values.get('source_at'))
                     app.config=updated
+                    if values.get('refresh_port')==8767:
+                        app.remember_refresh_host(self.client_address[0],8767)
                     if updated['revision']!=old_revision:
                         app.redraw.set()
                         if app.standby.is_set(): app.requests.put('standby_refresh')

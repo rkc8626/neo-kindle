@@ -6,7 +6,7 @@ Based on [fangheihei-137/kindle-desk](https://github.com/fangheihei-137/kindle-d
 
 ## Current build
 
-`2.0.0-pw3-reminders-1` targets the jailbroken Paperwhite 3 (7th generation), firmware 5.16.2.1.1, with Kindle Python 3.9.8 and Pillow 9. A 600 × 800 logical canvas scales to the 1072 × 1448 panel, with matching touch coordinates.
+`2.0.0-pw3-refresh-1` targets the jailbroken Paperwhite 3 (7th generation), firmware 5.16.2.1.1, with Kindle Python 3.9.8 and Pillow 9. A 600 × 800 logical canvas scales to the 1072 × 1448 panel, with matching touch coordinates.
 
 Previous deployment baselines remain available as `deployed-pw3-2026-12-09` and `deployed-today-2026-12-09`. Deployment tags identify versions confirmed running on the device.
 
@@ -18,6 +18,7 @@ The compact header leaves more room for weather, today's meetings, and prioritie
 - Tap the **time** for US East (New York), US West (Los Angeles), China, and Central Europe (Paris / Berlin). Bundled IANA timezone rules handle daylight saving and local dates offline.
 - Tap **Countdown** to start, pause, reset, or adjust the timer.
 - Tap **weather** for the forecast; the bottom-right **°C / °F** button switches units. The choice also applies to home temperatures and feels-like temperatures.
+- Tap the bottom **refresh icon** to refresh weather immediately and request a calendar/reminders sync from the awake Mac. Background sync runs every 15 minutes. The footer reports whether Mac sync succeeded.
 - Open the **phone icon** to manage the dashboard from a phone or Mac on the same Wi-Fi.
 
 The configured device uses **Nanjing** weather. Choose a city in the phone manager's settings. All interface labels are English; personal calendar titles, notes, and tasks retain their original text.
@@ -46,7 +47,7 @@ See the **[configuration guide](docs/CUSTOMIZE.md)**.
 iPhone / Mac Apple Calendar
     → authorized Desk Buddy EventKit component on the Mac
     → local Mac cache
-    → this repository's sync script (every 60 seconds)
+    → this repository's sync script (every 15 minutes)
     → Kindle Desk
 ```
 
@@ -58,7 +59,7 @@ See **[Mac calendar sync](macos/calendar-sync/README.md)**. This repository does
 
 ## Apple Reminders → Priorities
 
-Incomplete reminders from all lists visible on your Mac sync every 60 seconds. Higher Apple priorities appear first, then earlier due dates. Home shows the first three; tap Priorities to see the full list. Completing or deleting a reminder in Apple Reminders removes it on the next sync. Imported tasks are read-only on the Kindle; locally created tasks remain editable and are preserved.
+Incomplete reminders from all lists visible on your Mac sync every 15 minutes. Higher Apple priorities appear first, then earlier due dates. Home shows the first three; tap Priorities to see the full list. Completing or deleting a reminder in Apple Reminders removes it on the next sync. Imported tasks are read-only on the Kindle; locally created tasks remain editable and are preserved.
 
 The Mac must be awake, logged in, and connected to the Kindle's LAN. iPhone changes must reach the Mac through the reminder account before they can appear. Offline devices retain the last successful snapshot. The helper only reads reminders; permission or export failures never clear existing Kindle tasks.
 

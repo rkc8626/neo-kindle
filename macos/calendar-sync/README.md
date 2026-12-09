@@ -2,7 +2,7 @@
 
 `sync.py` 使用 Python 3.9+ 标准库，读取已授权的 Desk Buddy EventKit 本地缓存，不直接申请苹果日历权限或读取账户密码。Desk Buddy 需使用本地后端，且日历同步已开启。
 
-当前 Mac 已安装到 `~/Library/Application Support/KindleDeskSync/`，登录服务 `local.kindle-desk.calendar-sync` 每 60 秒运行一次。程序按需打开 Mac 端 Desk Buddy。
+当前 Mac 已安装到 `~/Library/Application Support/KindleDeskSync/`，登录服务 `local.kindle-desk.calendar-sync` 每 15 分钟运行一次。程序按需打开 Mac 端 Desk Buddy。
 
 ## 配置
 
@@ -29,7 +29,7 @@ ARP 发现只使用已有记录，换网后若持续连接失败，需要更新 
 python3 "$HOME/Library/Application Support/KindleDeskSync/sync.py"
 ```
 
-5. 在 `~/Library/LaunchAgents/local.kindle-desk.calendar-sync.plist` 建立登录任务。`ProgramArguments` 为 Python 和脚本的真实绝对路径；设置 `RunAtLoad=true`、`StartInterval=60`、`ProcessType=Background`。
+5. 在 `~/Library/LaunchAgents/local.kindle-desk.calendar-sync.plist` 建立登录任务。`ProgramArguments` 为 Python 和脚本的真实绝对路径；设置 `RunAtLoad=true`、`StartInterval=900`、`ProcessType=Background`。
 
 当前电脑无需重复安装，更新现有代码见 [部署说明](../../docs/DEPLOY.md)。
 
@@ -66,4 +66,4 @@ python3 -m unittest discover -s macos/calendar-sync -q
 
 ## 苹果提醒事项
 
-独立的每分钟同步服务已接入 Kindle Priorities，安装与排查见 [Apple Reminders sync](REMINDERS.md)。提醒事项只读同步，完成和编辑在苹果提醒事项中进行。
+独立的每 15 分钟同步服务已接入 Kindle Priorities，安装与排查见 [Apple Reminders sync](REMINDERS.md)。提醒事项只读同步，完成和编辑在苹果提醒事项中进行。
