@@ -1,0 +1,7 @@
+{
+  "address": "192.168.1.100",
+  "mac": "00:00:00:00:00:00",
+  "token": "REPLACE_WITH_YOUR_PRIVATE_KINDLE_TOKEN",
+  "database": "/Users/YOUR_USER/Library/Application Support/DeskBuddy/server/desk-buddy.sqlite",
+  "start_calendar_bridge": true
+}

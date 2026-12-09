@@ -1,8 +1,5 @@
 name: Publish release
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/build_release.py', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write

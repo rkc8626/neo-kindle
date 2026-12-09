@@ -1,102 +1,60 @@
-# Kindle Desk v2 · 老 Kindle 模块化桌面看板
+# Neo Kindle
 
-把闲置的老 Kindle，变成可以每天使用的墨水屏桌面看板。
+Kindle Paperwhite 3 桌面看板：天气、日程、待办、自选模块，以及从 Mac 苹果日历自动同步。
 
-天气、日程、待办、农历节气、资讯和番茄钟，直接运行在 Kindle 上。安装完成后，电脑可以关机。
+基于 [fangheihei-137/kindle-desk](https://github.com/fangheihei-137/kindle-desk) 修改，保留上游 Git 历史、MIT 许可与第三方资源声明。[上游说明](README.upstream.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
-<img src="docs/images/cover.png" alt="老 Kindle 重新上岗：桌面墨水屏看板宣传效果图" width="560">
+## 当前运行版本
 
-> 宣传图为设备效果示意，屏幕使用虚构示例数据。核心功能已在 **Kindle Basic 7 / KT2（2014），固件 5.12.2.2，600×800** 上运行验证。公开包更换了开源字体并增加首次安装工具，通过电脑侧自检；其他机型尚未验证。
+- Kindle Paperwhite 3（第七代），固件 5.16.2.1.1，1072 × 1448。
+- Kindle Python 3.9.8 + Pillow 9，已越狱并有 shell 启动器。
+- 保留上游 600 × 800 逻辑布局，输出缩放到面板大小；触摸坐标归一化。
+- 已实机确认启动、天气、触摸、无线更新、苹果日历导入后的屏幕刷新。
+- 构建标识：`2.0.0-pw3-apple-calendar-1`。
+- 已部署代码标签：[`deployed-pw3-2026-12-09`](https://github.com/rkc8626/neo-kindle/tree/deployed-pw3-2026-12-09)。`main` 继续添加文档及后续改动。
 
-**[下载 v2.0.0](https://github.com/fangheihei-137/kindle-desk/releases/tag/v2.0.0)** · [更新与待机实测](CHANGELOG.md)
+## 从哪里调整
 
-## 能做什么
+先看 **[配置与定制指南](docs/CUSTOMIZE.md)**。
 
-| 功能 | 使用方式 |
+| 要改什么 | 入口 |
 | --- | --- |
-| 天气与七天预报 | 首页查看温度；点击天气查看未来预报。按网络出口估算城市，也可手动设置。 |
-| 日程与日历 | 首页显示五条即将到来的日程；点击日期或日程进入列表、月历。 |
-| 待办事项 | 首页显示三条；点方框完成，后续待办自动补位，完成记录仍可查看。 |
-| 本机输入 | 看板内直接填写，支持离线拼音、英文、数字；无需切换浏览器。 |
-| 手机管理 | 扫码编辑日程/待办、分类设置、上传图片，查看 Wi-Fi 名称。 |
-| 自选模块 | 金融资讯、新闻、微博热搜、Codex 额度与 DeepSeek 余额、图片。 |
-| 待机桌面 | 电源键休眠和唤醒；日程大日历或全屏等比例裁切图片；唤醒后更新内容。 |
-| 番茄钟 | 点时间进入，默认 45 分钟，可设 5–180 分钟；圆环随时间顺时针消失。 |
-| 农历与节气 | 日期下方显示农历，星期上方显示当日节日或节气，断网可用。 |
-| AI 金融资讯 | 按小时获取，点标题查看近 48 小时缓存，最多 300 条。 |
-| 墨水屏刷新 | 启动全刷，随后每 10 次实际画面变化全刷一次，减少残影。 |
-| 无线更新 | 打开手机连接页后，电脑可在同一局域网更新程序，保留日程和待办。 |
+| 天气城市、时间制、全刷、待机、自选模块 | Kindle 手机图标 → 扫码 → 网页设置 |
+| 日程和待办 | 同一网页；苹果日历导入的事件请在苹果日历修改 |
+| 布局、字号、区域条数 | `kindle-standalone/renderer.py` |
+| 点击区域和页面切换 | `kindle-standalone/app.py` 的 `tap_action()` |
+| 设置项与存储 | `kindle-standalone/store.py` |
+| 手机 / Mac 网页 | `kindle-standalone/phone.py`、`pages.py` |
+| 天气、资讯和模块 | `app.py`、`modules.py` |
+| 苹果日历映射与同步 | `macos/calendar-sync/sync.py` |
 
-天气和新资讯需要互联网；日程、待办、计时与农历在本地运行。手机管理需要局域网互通。看板显示与系统待机分开：短按电源键进入待机，运行中的番茄钟保持前台。详见 [待机实测与限制](CHANGELOG.md)。Codex 额度需电脑助手同步，电脑关闭时保留上次值；DeepSeek 显示余额，不是历史 Token 用量。
-
-## 开始之前
-
-这是一套**已越狱 Kindle 上的看板应用**，不是通用越狱工具，也不是任意 Kindle 都能直接安装的商店应用。
-
-目前支持目标是 KT2 的 600×800 竖屏、`eips` 显示和原生触摸接口。安装前需要准备兼容的越狱/启动器以及带 Pillow 的 Kindle Python 3.9 运行环境。
-
-**先看 [安装指南](docs/INSTALL.md)**，确认型号和环境，再复制程序。完整操作见 [使用说明](docs/USAGE.md)，遇到问题见 [常见问题](docs/FAQ.md)。
-
-## 首次安装
-
-电脑安装 Python 3.9 或更高版本，下载仓库并解压。按安装指南准备好 Kindle 的 Python 环境，退出 Kindle 上的其他全屏应用后接入 USB。
-
-**[下载完整项目 ZIP](https://github.com/fangheihei-137/kindle-desk/archive/refs/heads/main.zip)** · [安装指南](docs/INSTALL.md)
-
-```sh
-python -m pip install -r requirements.txt
-python install.py --check
-python install.py F:/
-```
-
-`F:/` 只是示例，请换成你的 Kindle 磁盘根目录。macOS / Linux 传入实际挂载目录即可。安装工具只接受含 `documents` 和 Kindle Python 运行环境的目录，遇到已有看板会停止，不会把旧日程替换成空数据。
-
-完成后安全弹出，连接 Wi-Fi，在书库打开 `IndependentDashboard`；若你的启动环境不支持书库脚本入口，从 KUAL 菜单打开 **Kindle Desk**。初次启动日程、待办为空，点手机图标扫码或用本机加号添加。
-
-## 画面预览
-
-以下均为示例数据。
-
-<img src="docs/images/features.png" alt="老 Kindle 的六种新用途：天气、日程、待办、计时、农历与资讯" width="560">
-
-| 首页 | 可调番茄钟 | 日历 |
-| --- | --- | --- |
-| ![首页](docs/images/dashboard.png) | ![番茄钟](docs/images/timer-running.png) | ![日历](docs/images/calendar.png) |
-
-| 自选模块 | 待机大日历 |
-| --- | --- |
-| ![自选模块](docs/images/modules.png) | ![待机大日历](docs/images/standby-calendar.png) |
-
-## 数据和项目结构
+## 苹果日历同步
 
 ```text
-kindle-standalone/   Kindle 应用、字体、离线拼音和二维码组件
-extensions/         KUAL 启动入口
-install.py          首次 USB 安装（已有安装会拒绝覆盖）
-docs/               安装指南、使用说明、示例画面
-scripts/            示例画面与公开包构建工具
-tests/              数据保存、触摸、刷新、更新恢复等回归检查
+iPhone / Mac 苹果日历
+    → Mac 上已授权的 Desk Buddy EventKit 组件
+    → Mac 本地缓存
+    → 本仓库同步程序（每 60 秒）
+    → Kindle Desk
 ```
 
-每台设备首次安装时生成随机连接凭据。私有数据保存在设备的 `kindle-standalone/data/`；电脑无线更新的凭据保存在本地 `wireless-device.json`。两者都被 Git 忽略，也不会打进公开发布包。不要公开自己设备的连接二维码。
+单向同步，读取 Mac 苹果日历中可见的账户。Mac 需要唤醒、登录，并与 Kindle 在同一局域网。手机改动先由日历账户同步到 Mac，再发往 Kindle。Mac 关闭时 Kindle 保留已有日程，天气仍可自行更新。
 
-没有账号系统或云端日程服务。程序联网获取天气、按 IP 估算城市及读取资讯；第三方数据服务的可用性会影响这些内容。
+当前时区为 `Asia/Shanghai`。重复事件由 EventKit 展开；全天和跨天事件按日显示；同步只替换 `source=apple-mac` 的事件，保留本地日程和待办。导入的会议请在苹果日历修改或取消，Kindle 管理页不回写苹果日历。
 
-## 开发与贡献
+详见 **[Mac 日历同步](macos/calendar-sync/README.md)**。仓库没有打包 Desk Buddy、Python 二进制、越狱工具或设备凭据。
+
+## 开发与部署
 
 ```sh
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
-python scripts/render_demo.py
-python scripts/build_release.py
+python3 -m pip install -r requirements.txt
+python3 install.py --check
+python3 -m unittest discover -s tests -q
+python3 -m unittest discover -s macos/calendar-sync -q
 ```
 
-Python 源码兼容 3.9。桌面端可执行 `python kindle-standalone/app.py --preview` 启动本地预览服务，生成的图像位于 `kindle-standalone/data/preview.png`；此模式不验证 Kindle 硬件接口。
+电脑预览：`python3 kindle-standalone/app.py --preview`。生成的本地 `data/` 不会写到设备。
 
-欢迎反馈其他机型的适配情况。提交问题时写明型号、固件、启动方式和现象，日志中请去掉连接凭据及个人日程。
+已有设备更新见 **[部署说明](docs/DEPLOY.md)**。首次安装仍参考 [安装指南](docs/INSTALL.md)，其中 KT2 分辨率说明属于上游；本分支默认适配 PW3。
 
-## 许可与致谢
-
-本项目原创代码使用 [MIT License](LICENSE)。第三方字体、词库和库继续使用各自许可，见 [第三方组件说明](THIRD_PARTY_NOTICES.md)。
-
-感谢 KindleModding、NiLuJe、Rime、Adobe 思源字体、lunar-python、Open-Meteo，以及相关开源社区。Kindle 是 Amazon 的商标，本项目为社区项目，与 Amazon 无关联。
+真实日程、待办、二维码凭据、个人设备地址及日志不在仓库里；忽略规则已覆盖私有配置和数据。提交前仍需检查 `git diff --cached`。
