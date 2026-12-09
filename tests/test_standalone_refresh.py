@@ -42,6 +42,22 @@ class RefreshTests(unittest.TestCase):
         app.Image.new('L', (600, 800), value).save(self.path)
         return self.device.display(self.path)
 
+    def test_pw3_output_and_standby_match_physical_panel(self):
+        self.device.panel_size=(1072,1448)
+        self.assertTrue(self.draw(80))
+        with app.Image.open(self.calls[-1][-1]) as frame:
+            self.assertEqual(frame.size,(1072,1448))
+            self.assertEqual(frame.mode,'L')
+        self.device.app.mode='screensaver'
+        self.device.prepare_standby_refresh()
+        self.calls.clear()
+        self.assertTrue(self.draw(80))
+        draws=[args for args in self.calls if args[0]=='eips']
+        self.assertEqual(len(draws),2)
+        for args in draws:
+            with app.Image.open(args[-1]) as frame:
+                self.assertEqual(frame.size,(1072,1448))
+
     def test_full_refresh_every_ten_changes_and_skip_identical(self):
         for value in range(21):
             self.assertTrue(self.draw(value))

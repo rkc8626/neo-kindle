@@ -18,7 +18,7 @@ from device_control import WiFiManager, PowerKeyListener, KindlePower, Framework
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0'
+BUILD='2.0.0-pw3-apple-calendar-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -84,6 +84,7 @@ def local_network():
 class Device:
     def __init__(self,app):
         self.app=app
+        self.panel_size=(int(os.environ.get("KINDLE_DESK_WIDTH",600)), int(os.environ.get("KINDLE_DESK_HEIGHT",800)))
         self.gui_stopped=False
         self.framework_bridge=FrameworkBridge(logger=LOG)
         self.firewall=None
@@ -137,7 +138,7 @@ class Device:
             # A separate all-white full refresh removes the system wallpaper
             # before the dashboard wallpaper's own full refresh is submitted.
             blank=Path(path).with_name('kindle-standalone-clear.png')
-            Image.new('L',(600,800),255).save(str(blank),'PNG')
+            Image.new('L',self.panel_size,255).save(str(blank),'PNG')
             code,output=command(['eips','-f','-g',str(blank)])
             if code: raise RuntimeError('Standby clear failed: '+output)
             self.last_frame_digest=None
@@ -146,7 +147,13 @@ class Device:
             time.sleep(.25)
         interval=self.app.preferences().get('full_refresh',10)
         full=getattr(self,'force_full',False) or self.last_frame_digest is None or self.updates_since_full+1>=interval
-        args=['eips']+(['-f'] if full else [])+['-g',str(path)]
+        display_path=path
+        with Image.open(path) as frame:
+            if frame.size != self.panel_size:
+                display_path=Path(path).with_name('kindle-standalone-panel.png')
+                resampling=getattr(Image,'Resampling',Image)
+                frame.convert('L').resize(self.panel_size,resampling.LANCZOS).save(str(display_path),'PNG')
+        args=['eips']+(['-f'] if full else [])+['-g',str(display_path)]
         code,output=command(args)
         if code: raise RuntimeError('Screen draw failed: '+output)
         # Only successful, changed frames count; failed draws must remain due.
@@ -1511,6 +1518,10 @@ class Application:
                     if path==prefix+'/manager-state.json':
                         info=dict(csrf=app.csrf,build=BUILD)
                         return self.reply(200,json.dumps(info).encode(),'application/json')
+                    if path==prefix+'/calendar-sync.json':
+                        config=app.store.read()
+                        info=dict(revision=config['revision'],calendar_sync=config.get('calendar_sync'))
+                        return self.reply(200,json.dumps(info).encode(),'application/json')
                     if path==prefix+'/power-diagnostics.json':
                         info=app.power.probe() if app.power else {'backend':'unavailable'}
                         info=dict(info,build=BUILD,mode=app.mode,protected=app.protected_mode())
@@ -1602,6 +1613,8 @@ class Application:
                 finally: app.requests.put('update_restart')
 
             def do_POST(self):
+                if urllib.parse.urlsplit(self.path).path==prefix+'/calendar-sync':
+                    return self.receive_calendar()
                 if urllib.parse.urlsplit(self.path).path==prefix+'/update':
                     return self.receive_update()
                 if app.updating: return self.reply(503,b'Updating','text/plain')
@@ -1647,6 +1660,32 @@ class Application:
                 except Conflict as error: self.reply(409,pages.error_page(str(error),prefix))
                 except (ValueError,UnicodeError): self.reply(400,pages.error_page('请检查内容，标题最多 100 字、备注最多 200 字。日程日期为年-月-日，时间为时:分。',prefix))
                 except OSError: self.reply(503,pages.error_page('Kindle 正在通过 USB 连接电脑，请拔线后重试。',prefix))
+
+            def receive_calendar(self):
+                def reply(code,value):
+                    return self.reply(code,json.dumps(value,ensure_ascii=False).encode('utf-8'),'application/json')
+                if app.updating: return self.reject_post(503,b'Updating')
+                origin=self.headers.get('Origin')
+                if origin and urllib.parse.urlsplit(origin).netloc!=self.headers.get('Host'):
+                    return self.reject_post(403,b'Forbidden')
+                try:
+                    size=int(self.headers.get('Content-Length','0'))
+                    if not 0<size<=2*1024*1024: return self.reject_post(413,b'Request too large')
+                    values=json.loads(self.rfile.read(size).decode('utf-8'))
+                    if not isinstance(values,dict): raise ValueError('Invalid body')
+                    csrf=values.get('csrf','')
+                    if not isinstance(csrf,str) or not secrets.compare_digest(csrf.encode(),app.csrf.encode()):
+                        return reply(403,dict(error='Expired credentials'))
+                    old_revision=app.store.read()['revision']
+                    updated=app.store.sync_calendar(values.get('revision',-1),values.get('events'),values.get('source_at'))
+                    app.config=updated
+                    if updated['revision']!=old_revision:
+                        app.redraw.set()
+                        if app.standby.is_set(): app.requests.put('standby_refresh')
+                    return reply(200,dict(revision=updated['revision'],calendar_sync=updated['calendar_sync']))
+                except Conflict as error: return reply(409,dict(error=str(error)))
+                except (ValueError,TypeError,UnicodeError): return reply(400,dict(error='Invalid calendar snapshot'))
+                except OSError: return reply(503,dict(error='Storage unavailable'))
 
             def receive_manager(self):
                 def fail(code,message):

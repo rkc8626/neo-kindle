@@ -2,7 +2,9 @@
 BASE=/mnt/us/kindle-standalone
 PYTHON=/mnt/us/python3/bin/python3.9
 LOCK=/tmp/kindle-standalone.lock
-[ "$(id -u)" = 0 ] || exit 1
+if [ "$(id -u)" != 0 ]; then
+    exec /var/local/mkk/su -c "sh $BASE/start.sh"
+fi
 sleep 3
 printf '\nSTANDALONE START %s\n' "$(date)"
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -73,6 +75,8 @@ case "$LEGACY_PID" in
         fi
         ;;
 esac
+export KINDLE_DESK_WIDTH=1072
+export KINDLE_DESK_HEIGHT=1448
 export PYTHONHOME=/mnt/us/python3
 export PYTHONIOENCODING=utf-8
 export PYTHONUTF8=1

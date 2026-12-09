@@ -9,6 +9,18 @@ kindle-standalone/data/
 *.log
 dist/
 .DS_Store
+# Local device pairing, Mac sync state, and exported personal data
+macos/**/config.json
+macos/**/status.json
+macos/**/config.local.json
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.ics
+.env
+.env.*
+!.env.example
 Thumbs.db
 kindle-standalone/界面预览/
 kindle-standalone/assets/*.ttc

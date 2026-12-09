@@ -102,6 +102,40 @@ class Store:
                 settings[key]=setting_value(key,settings.get(key,default))
             return result
 
+    def sync_calendar(self,revision,events,source_at):
+        """Atomically replace only the Apple Calendar snapshot; keep local data."""
+        import math,re
+        source='apple-mac'
+        if not isinstance(events,list) or len(events)>5000:
+            raise ValueError('日历数据数量无效。')
+        if not isinstance(source_at,(int,float)) or not math.isfinite(source_at) or source_at<=0:
+            raise ValueError('日历时间戳无效。')
+        clean=[]; seen=set()
+        for item in events:
+            if not isinstance(item,dict): raise ValueError('日历条目无效。')
+            identity=item.get('id','')
+            if not isinstance(identity,str) or not re.fullmatch(r'apple-[a-f0-9]{32}',identity) or identity in seen:
+                raise ValueError('日历标识无效或重复。')
+            seen.add(identity)
+            entry=event_fields(item); entry.update(id=identity,source=source)
+            clean.append(entry)
+        clean.sort(key=lambda e:(e['date'],e['time'],e['id']))
+        with self.lock,disk_lock(self.path.with_suffix('.lock')):
+            value=self.read()
+            if int(revision)!=value['revision']: raise Conflict('内容已更新，请重试同步。')
+            previous=value.get('calendar_sync',{})
+            if source_at<previous.get('source_at',0): raise Conflict('忽略较旧的日历快照。')
+            local=[e for e in value['events'] if e.get('source')!=source]
+            before=sorted((e for e in value['events'] if e.get('source')==source),key=lambda e:(e['date'],e['time'],e['id']))
+            if clean==before and source_at==previous.get('source_at'):
+                return copy.deepcopy(value)
+            value['events']=local+clean
+            value['calendar_sync']=dict(source=source,source_at=source_at,count=len(clean),received_at=datetime.now(timezone.utc).isoformat())
+            value['revision']+=1
+            atomic_json(self.path.with_suffix('.backup.json'),self.read())
+            atomic_json(self.path,value)
+            return copy.deepcopy(value)
+
     def change(self,revision,action,data):
         with self.lock, disk_lock(self.path.with_suffix('.lock')):
             value=self.read()

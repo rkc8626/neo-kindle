@@ -1,4 +1,7 @@
 #!/bin/sh
+# Name: Kindle Desk
+# Author: fangheihei-137
+# DontUseFBInk
 BASE=/mnt/us/kindle-standalone
 [ -r "$BASE/start.sh" ] || exit 1
 mkdir -p "$BASE/data" || exit 1
