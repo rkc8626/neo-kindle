@@ -18,6 +18,8 @@ def page(data,prefix,csrf,device=False,edit_id='',delete_id='',message='',new_da
     def form(action):
         return '<form method="post" action="'+prefix+'/action">'+hidden('csrf',csrf)+hidden('revision',data['revision'])+hidden('action',action)+hidden('device','kindle' if device else '')
     body='<h1>My schedule</h1><p class="muted">Saved on Kindle and visible even when your computer is off.</p>'
+    if data.get('reminders_sync'):
+        body+='<p class="muted">Apple Reminders syncs from your Mac. Complete or edit imported tasks in Apple Reminders.</p>'
     if message: body+='<p class="notice">'+escape(message)+'</p>'
     body+=form('display')+'<button type="submit">Dashboard</button></form>'
     body+='<p><a class="button secondary" href="'+prefix+'/todos'+suffix+'">Tasks</a></p>'
@@ -56,14 +58,20 @@ def todo_page(data,prefix,csrf,device=False,edit_id='',delete_id='',message=''):
     def form(action):
         return '<form method="post" action="'+prefix+'/action">'+hidden('csrf',csrf)+hidden('revision',data['revision'])+hidden('action',action)+hidden('device','kindle' if device else '')
     body='<h1>Tasks</h1><p class="muted">Completed tasks stay in the full list; the next task moves onto the home screen.</p>'
+    if data.get('reminders_sync'):
+        body+='<p class="muted">Apple Reminders syncs from your Mac. Complete or edit imported tasks in Apple Reminders.</p>'
     if message: body+='<p class="notice">'+escape(message)+'</p>'
     body+=form('display')+'<button type="submit">Dashboard</button><a class="button secondary" href="'+prefix+'/'+suffix+'">Schedule</a></form>'
     if delete_id:
         entry=next((e for e in data.get('todos',[]) if e['id']==delete_id),None)
+        if entry and entry.get('source')=='apple-reminders':
+            return layout('Apple Reminders',body+'<p>Edit or complete this task in Apple Reminders.</p>')
         if entry:
             body+='<h2>Delete this task?</h2><p>'+escape(entry['title'])+'</p>'+form('todo_delete')+hidden('id',delete_id)+'<button type="submit">Confirm delete</button><a class="button secondary" href="'+prefix+'/todos'+suffix+'">Keep</a></form>'
             return layout('Delete task',body)
     entry=next((e for e in data.get('todos',[]) if e['id']==edit_id),None)
+    if entry and entry.get('source')=='apple-reminders':
+        return layout('Apple Reminders',body+'<p>Edit or complete this task in Apple Reminders.</p>')
     if edit_id and entry is None: body+='<p class="notice">This task was deleted. You can add a new one below.</p>'
     entry=entry or dict(id='',title='',note='')
     body+='<h2>'+('Edit task' if entry['id'] else 'Add task')+'</h2>'+form('todo_save')+hidden('id',entry['id'])
@@ -79,6 +87,10 @@ def todo_page(data,prefix,csrf,device=False,edit_id='',delete_id='',message=''):
             if item.get('note'): body+='<p>'+escape(item['note'])+'</p>'
             if done and item.get('completed_at'):
                 body+='<p class="muted">Completed '+escape(item['completed_at'][:16].replace('T',' '))+'</p>'
+            if item.get('source')=='apple-reminders':
+                from renderer import reminder_label
+                body+='<p class="muted">'+escape(reminder_label(item))+'<br>Edit or complete in Apple Reminders.</p></div>'
+                continue
             body+=form('todo_state')+hidden('id',item['id'])+hidden('done','0' if done else '1')+'<button type="submit">'+('Restore task' if done else '□ Complete')+'</button></form>'
             body+='<a class="button secondary" href="'+prefix+'/todos?'+args+'edit='+quote(item['id'])+'">Edit</a><a class="button secondary" href="'+prefix+'/todos?'+args+'delete='+quote(item['id'])+'">Delete</a></div>'
     return layout('Kindle Tasks',body)

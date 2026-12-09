@@ -18,7 +18,7 @@ from device_control import WiFiManager, PowerKeyListener, KindlePower, Framework
 sys.path.insert(0,str(ROOT/'vendor'))
 LOG=logging.getLogger('kindle')
 PORT=8766
-BUILD='2.0.0-pw3-english-worldclock-1'
+BUILD='2.0.0-pw3-reminders-1'
 STANDBY_BATTERY_SECONDS=30
 BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 AI_KW=re.compile(r'\bAI\b|AIGC|AGI\b|人工智能|大模型|OpenAI|DeepSeek|ChatGPT|智能体|算力|英伟达|NVIDIA|机器人|Anthropic|黄仁勋|具身智能|商汤|智谱|月之暗面|Kimi|豆包|通义|文心|Sora|Copilot',re.I)
@@ -1233,6 +1233,8 @@ class Application:
                 entry=next((item for item in self.shown_todos if item['id']==action[1]),None)
                 if entry is None: return
                 revision=self.shown_revision
+            if kind=='todo' and entry and entry.get('source')=='apple-reminders':
+                self.mode='todos'; self.todo_message='Edit or complete this task in Apple Reminders.'; self.redraw.set(); return
             self.form_return=self.event_return if self.mode=='event' else self.mode
             self.form=native_input.NativeForm(kind,revision,entry,self.agenda_day)
             self.mode='form'
@@ -1240,6 +1242,9 @@ class Application:
         elif isinstance(action,tuple) and action[0]=='form' and self.mode=='form':
             self.form_action(action[1])
         elif isinstance(action,tuple) and action[0]=='todo_state':
+            item=next((t for t in self.store.read()['todos'] if t['id']==action[1]),None)
+            if item and item.get('source')=='apple-reminders':
+                self.mode='todos'; self.todo_message='Edit or complete this task in Apple Reminders.'; self.redraw.set(); return
             try:
                 self.store.change(action[3],'todo_state',dict(id=action[1],done=action[2]))
                 self.todo_message=''
@@ -1536,9 +1541,10 @@ class Application:
                     if path==prefix+'/manager-state.json':
                         info=dict(csrf=app.csrf,build=BUILD)
                         return self.reply(200,json.dumps(info).encode(),'application/json')
-                    if path==prefix+'/calendar-sync.json':
+                    if path in (prefix+'/calendar-sync.json',prefix+'/reminders-sync.json'):
                         config=app.store.read()
-                        info=dict(revision=config['revision'],calendar_sync=config.get('calendar_sync'))
+                        key='reminders_sync' if path.endswith('/reminders-sync.json') else 'calendar_sync'
+                        info=dict(revision=config['revision']); info[key]=config.get(key)
                         return self.reply(200,json.dumps(info).encode(),'application/json')
                     if path==prefix+'/power-diagnostics.json':
                         info=app.power.probe() if app.power else {'backend':'unavailable'}
@@ -1631,8 +1637,8 @@ class Application:
                 finally: app.requests.put('update_restart')
 
             def do_POST(self):
-                if urllib.parse.urlsplit(self.path).path==prefix+'/calendar-sync':
-                    return self.receive_calendar()
+                if urllib.parse.urlsplit(self.path).path in (prefix+'/calendar-sync',prefix+'/reminders-sync'):
+                    return self.receive_calendar(urllib.parse.urlsplit(self.path).path.endswith('/reminders-sync'))
                 if urllib.parse.urlsplit(self.path).path==prefix+'/update':
                     return self.receive_update()
                 if app.updating: return self.reply(503,b'Updating','text/plain')
@@ -1679,7 +1685,8 @@ class Application:
                 except (ValueError,UnicodeError): self.reply(400,pages.error_page('Check the fields: title up to 100 characters, note up to 200. Use YYYY-MM-DD and HH:MM.',prefix))
                 except OSError: self.reply(503,pages.error_page('Kindle is connected by USB. Unplug and retry.',prefix))
 
-            def receive_calendar(self):
+            def receive_calendar(self,reminders=False):
+                key='reminders_sync' if reminders else 'calendar_sync'
                 def reply(code,value):
                     return self.reply(code,json.dumps(value,ensure_ascii=False).encode('utf-8'),'application/json')
                 if app.updating: return self.reject_post(503,b'Updating')
@@ -1695,14 +1702,16 @@ class Application:
                     if not isinstance(csrf,str) or not secrets.compare_digest(csrf.encode(),app.csrf.encode()):
                         return reply(403,dict(error='Expired credentials'))
                     old_revision=app.store.read()['revision']
-                    updated=app.store.sync_calendar(values.get('revision',-1),values.get('events'),values.get('source_at'))
+                    sync=app.store.sync_reminders if reminders else app.store.sync_calendar
+                    updated=sync(values.get('revision',-1),values.get('todos' if reminders else 'events'),values.get('source_at'))
                     app.config=updated
                     if updated['revision']!=old_revision:
                         app.redraw.set()
                         if app.standby.is_set(): app.requests.put('standby_refresh')
-                    return reply(200,dict(revision=updated['revision'],calendar_sync=updated['calendar_sync']))
+                    result=dict(revision=updated['revision']); result[key]=updated[key]
+                    return reply(200,result)
                 except Conflict as error: return reply(409,dict(error=str(error)))
-                except (ValueError,TypeError,UnicodeError): return reply(400,dict(error='Invalid calendar snapshot'))
+                except (ValueError,TypeError,UnicodeError): return reply(400,dict(error='Invalid reminders snapshot' if reminders else 'Invalid calendar snapshot'))
                 except OSError: return reply(503,dict(error='Storage unavailable'))
 
             def receive_manager(self):

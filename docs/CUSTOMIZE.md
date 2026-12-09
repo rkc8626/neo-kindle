@@ -51,6 +51,10 @@ The [configuration template](../macos/calendar-sync/config.example.json) has no 
 
 Edit imported events in Apple Calendar. Generic web edit controls do not provide two-way sync; local edits can be replaced by the next sync or create a local copy.
 
+## Apple Reminders
+
+[The reminder bridge](../macos/calendar-sync/REMINDERS.md) imports incomplete tasks every minute. Change `reminders_sync.py: convert_reminders()` for source mapping and `store.py: sync_reminders()` for validation and ordering. `renderer.py: reminder_label()` formats list, priority, and due-date metadata. Keep imported tasks read-only unless a separately designed write-back mechanism is added.
+
 ## Trace changes
 
 ```sh

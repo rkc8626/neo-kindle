@@ -140,6 +140,47 @@ class Store:
             atomic_json(self.path,value)
             return copy.deepcopy(value)
 
+    def sync_reminders(self,revision,todos,source_at):
+        """Replace the read-only Apple Reminders snapshot, preserving local tasks."""
+        import math,re
+        source='apple-reminders'
+        if not isinstance(todos,list) or len(todos)>5000: raise ValueError('Invalid reminders count.')
+        if type(source_at) not in (int,float) or not math.isfinite(source_at) or source_at<=0: raise ValueError('Invalid reminders timestamp.')
+        clean=[]; seen=set()
+        for item in todos:
+            if not isinstance(item,dict): raise ValueError('Invalid reminder.')
+            identity=item.get('id','')
+            if not isinstance(identity,str) or not re.fullmatch(r'reminder-[a-f0-9]{32}',identity) or identity in seen: raise ValueError('Invalid or duplicate reminder ID.')
+            seen.add(identity)
+            title=item.get('title'); note=item.get('note',''); calendar=item.get('list','')
+            if not isinstance(title,str) or not title.strip() or len(title)>100: raise ValueError('Invalid reminder title.')
+            if not isinstance(note,str) or len(note)>200 or not isinstance(calendar,str) or len(calendar)>80: raise ValueError('Invalid reminder text.')
+            priority=item.get('priority',0)
+            if type(priority)!=int or not 0<=priority<=9: raise ValueError('Invalid reminder priority.')
+            due=item.get('due_date',''); clock=item.get('due_time','')
+            if not isinstance(due,str) or not isinstance(clock,str): raise ValueError('Invalid due date.')
+            if due: due=datetime.strptime(due,'%Y-%m-%d').date().isoformat()
+            if clock:
+                if not due: raise ValueError('Time requires a due date.')
+                clock=datetime.strptime(clock,'%H:%M').strftime('%H:%M')
+            clean.append(dict(id=identity,source=source,title=title.strip(),note=note,list=calendar,priority=priority,due_date=due,due_time=clock,done=False,completed_at=''))
+        clean.sort(key=lambda t:(t['priority'] or 10,t['due_date'] or '9999-12-31',t['due_time'] or '23:59',t['title'].casefold(),t['id']))
+        with self.lock,disk_lock(self.path.with_suffix('.lock')):
+            value=self.read()
+            if int(revision)!=value['revision']: raise Conflict('Content changed. Retry sync.')
+            previous=value.get('reminders_sync',{})
+            if source_at<previous.get('source_at',0): raise Conflict('Ignoring an older reminders snapshot.')
+            before=[t for t in value['todos'] if t.get('source')==source]
+            if clean==before and source_at==previous.get('source_at'): return copy.deepcopy(value)
+            local=[t for t in value['todos'] if t.get('source')!=source]
+            if any(t.get('id') in seen for t in local): raise ValueError('Reminder ID conflicts with a local task.')
+            value['todos']=clean+local
+            value['reminders_sync']=dict(source=source,source_at=source_at,count=len(clean),received_at=datetime.now(timezone.utc).isoformat())
+            value['revision']+=1
+            atomic_json(self.path.with_suffix('.backup.json'),self.read())
+            atomic_json(self.path,value)
+            return copy.deepcopy(value)
+
     def change(self,revision,action,data):
         with self.lock, disk_lock(self.path.with_suffix('.lock')):
             value=self.read()
@@ -160,6 +201,7 @@ class Store:
                 identity=str(data.get('id',''))
                 old=next((e for e in value['todos'] if e['id']==identity),None)
                 if identity and old is None: raise Conflict('This task was deleted. Refresh the list.')
+                if old and old.get('source')=='apple-reminders': raise ValueError('Edit or complete this task in Apple Reminders.')
                 if action=='todo_save':
                     title=str(data.get('title','')).strip()
                     note=str(data.get('note','')).strip()

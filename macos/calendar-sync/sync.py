@@ -60,12 +60,15 @@ class Kindle:
         body=json.dumps(data,ensure_ascii=False).encode() if data is not None else None
         req=urllib.request.Request(self.base+path,data=body,headers={'Content-Type':'application/json'})
         with self.opener.open(req,timeout=15) as response: return json.load(response)
-    def sync(self,events,source_at):
+    def sync(self,events,source_at,kind='calendar'):
+        if kind not in ('calendar','reminders'): raise ValueError('Invalid sync kind')
         for attempt in range(3):
             credentials=self.request('/manager-state.json')
-            state=self.request('/calendar-sync.json')
+            state=self.request('/'+kind+'-sync.json')
             try:
-                return self.request('/calendar-sync',dict(csrf=credentials['csrf'],revision=state['revision'],source_at=source_at,events=events))
+                payload=dict(csrf=credentials['csrf'],revision=state['revision'],source_at=source_at)
+                payload['todos' if kind=='reminders' else 'events']=events
+                return self.request('/'+kind+'-sync',payload)
             except urllib.error.HTTPError as error:
                 if error.code not in (403,409) or attempt==2: raise
                 time.sleep(.25)

@@ -26,3 +26,9 @@ kindle-standalone/界面预览/
 kindle-standalone/assets/*.ttc
 kindle-standalone/assets/arial*.ttf
 kindle-standalone/assets/msyh*
+
+# Private EventKit exports and local Mac helper bundles
+**/reminders-snapshot.json
+**/reminders-status.json
+**/reminders-export-status.json
+*.app/

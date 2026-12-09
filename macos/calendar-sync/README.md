@@ -63,3 +63,7 @@ python3 -m unittest discover -s macos/calendar-sync -q
 ```
 
 转换测试覆盖北京时间、全天结束日不包含在内、跨天及标识稳定性；设备存储和 HTTP 认证测试在 `tests/test_calendar_sync.py`。测试不使用真实日历数据。
+
+## 苹果提醒事项
+
+独立的每分钟同步服务已接入 Kindle Priorities，安装与排查见 [Apple Reminders sync](REMINDERS.md)。提醒事项只读同步，完成和编辑在苹果提醒事项中进行。

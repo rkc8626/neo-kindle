@@ -796,6 +796,17 @@ def checkbox(d,x,y,size,checked=False):
     if checked:
         d.line((x+5,y+size//2,x+size//2-2,y+size-6,x+size-5,y+5),fill=0,width=3)
 
+def reminder_label(item):
+    parts=['Apple Reminders']
+    if item.get('list'): parts.append(item['list'])
+    if item.get('priority'): parts.append('Priority '+str(item['priority']))
+    if item.get('due_date'): parts.append('Due '+item['due_date']+(' '+item['due_time'] if item.get('due_time') else ''))
+    return ' · '.join(parts)
+
+def task_mark(d,item,x,y,size,checked=False):
+    if item.get('source')=='apple-reminders': action_icon(d,'next',x+size//2,y+size//2,18,75)
+    else: checkbox(d,x,y,size,checked)
+
 def todo_items(config,done=None):
     items=config.get('todos',[])
     if done is not None: return [e for e in items if bool(e.get('done'))==done]
@@ -869,15 +880,16 @@ def render_todos(config,page=0,message=''):
     all_items=todo_items(config)
     items,page,total=page_slice(all_items,page)
     pending=len(todo_items(config,False))
-    image,d=section_frame('All tasks',message or f'Pending {pending} · Completed {len(all_items)-pending} · Tap the box to complete / restore')
+    hint='Edit synced tasks in Apple Reminders' if any(t.get('source')=='apple-reminders' for t in all_items) else 'Tap the box to complete / restore'
+    image,d=section_frame('All tasks',message or f'Pending {pending} · Completed {len(all_items)-pending} · '+hint)
     if not items: d.text((30,155),'No tasks. Tap + to add one.',font=font(23),fill=0,anchor='lt')
     for i,item in enumerate(items):
         y=125+i*85; done=bool(item.get('done'))
-        checkbox(d,36,y+8,30,done)
+        task_mark(d,item,36,y+8,30,done)
         title=fit_text(d,item['title'],23,480,True)
         d.text((88,y+7),title,font=font(23,True),fill=95 if done else 0,anchor='lt')
         if done: d.line((88,y+21,88+d.textlength(title,font=font(23,True)),y+21),fill=80,width=2)
-        note=item.get('note') or ('Done · tap the box to restore' if done else 'Tap to edit')
+        note=reminder_label(item) if item.get('source')=='apple-reminders' else (item.get('note') or ('Done · tap the box to restore' if done else 'Tap to edit'))
         d.text((88,y+43),fit_text(d,note,16,480),font=font(16),fill=95,anchor='lt')
         d.line((30,y+80,570,y+80),fill=205,width=1)
     pager(d,page,total)
@@ -1277,8 +1289,8 @@ def render_sleep_photo(path,system=False):
     return image
 
 HEADER_DATE=(30,12,225,84)
-HEADER_CLOCK=(230,12,405,84)
-HEADER_COUNTDOWN=(420,22,570,74)
+HEADER_CLOCK=(230,12,445,84)
+HEADER_COUNTDOWN=(452,33,570,69)
 
 
 def dashboard_header(config,state,current=None):
@@ -1288,15 +1300,14 @@ def dashboard_header(config,state,current=None):
     d.text((30,22),current.strftime('%a, %b %d').upper(),font=font(22,True),fill=0,anchor='lt')
     d.text((30,55),str(current.year)+' · China',font=font(14),fill=75,anchor='lt')
     clock=clock_text(current,time_format)
-    size=30 if time_format=='24' else 25
-    d.text((238,20),clock,font=font(size,True,True),fill=0,anchor='lt')
-    d.text((238,57),'World clocks',font=font(13),fill=70,anchor='lt')
+    size=46 if time_format=='24' else 34
+    d.text((238,25),clock,font=font(size,True,True),fill=0,anchor='lt')
     d.rounded_rectangle(HEADER_COUNTDOWN,radius=7,outline=0,width=2)
     timer=state.get('pomodoro') or {}; status=timer.get('state','idle')
     label='Countdown'
     if status in ('running','paused'): label=str(max(0,math.ceil(timer.get('remaining',0)/60)))+' min'+(' paused' if status=='paused' else ' left')
     elif status=='done': label='Time is up'
-    d.text((495,48),fit_text(d,label,17,138,True),font=font(17,True),fill=0,anchor='mm')
+    d.text((511,51),fit_text(d,label,14,106,True),font=font(14,True),fill=0,anchor='mm')
     battery=state.get('battery');at=parsed_time(state.get('battery_at'))
     if battery is not None and at and 0<=(current-at).total_seconds()<1200:
         charging_at=parsed_time(state.get('charging_at'))
@@ -1328,7 +1339,7 @@ def render_classic(config, state, current=None):
         text(316,259,'Tap to add or view tasks',16,fill=80)
     for i,item in enumerate(pending[:3]):
         y=192+i*43
-        checkbox(d,318,y+7,26,False)
+        task_mark(d,item,318,y+7,26,False)
         title=fit_text(d,item['title'],18,208)
         text(356,y+10,title,18)
         if i<2: d.line((356,y+41,570,y+41),fill=215,width=1)
@@ -1452,10 +1463,10 @@ def render_today(config,state,current=None):
     action_icon(d,'next',558,506,18)
     if not pending:
         text(30,551,'No tasks yet',27,True)
-        text(30,596,'Tap to add a task; check it when done',20,fill=75)
+        text(30,596,'All caught up in Apple Reminders' if config.get('reminders_sync') else 'Tap to add a task; check it when done',20,fill=75)
     for i,item in enumerate(pending[:3]):
         y=TODAY_TODO_TOP+i*TODAY_TODO_HEIGHT
-        checkbox(d,32,y+7,30,False)
+        task_mark(d,item,32,y+7,30,False)
         text(82,y+8,item['title'],26,width=488)
         d.line((82,y+51,570,y+51),fill=215,width=1)
     draw_main_icons(d)
